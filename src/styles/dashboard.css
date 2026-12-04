@@ -8,6 +8,14 @@
   --menu-active-fg: var(--color-base-content);
   --menu-row: 2.75rem;
   --menu-line: 1.75;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.dashboard-shell .menu > li {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 .dashboard-shell .menu > li > button,
 .dashboard-shell .menu > li > button:hover,
