@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EventEmitter } from 'node:events';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { RUNTIME } from '../src/lib/runtimeConfig';
 
 type TestWindow = EventEmitter & {
@@ -16,8 +18,8 @@ const mocks = vi.hoisted(() => ({
   windows: [] as TestWindow[], handlers: new Map<string, (...args: any[]) => any>(),
   listeners: new Map<string, (...args: any[]) => any>(), appEvents: new Map<string, (...args: any[]) => any>(),
   shortcuts: new Map<string, () => void>(),
-  permissionRequest: undefined as ((webContents: object, permission: string, callback: (granted: boolean) => void) => void) | undefined,
-  permissionCheck: undefined as ((webContents: object | null, permission: string) => boolean) | undefined,
+  permissionRequest: undefined as ((webContents: object, permission: string, callback: (granted: boolean) => void, details: object) => void) | undefined,
+  permissionCheck: undefined as ((webContents: object | null, permission: string, origin: string, details: object) => boolean) | undefined,
   settings: { apiKey: 'test-key', model: 'test-model', hotkey: 'Control+Space', translateHotkey: 'Control+Alt+T',
     launchAtStartup: false, onboardingCompleted: true, stripFillersEnabled: false, aiPolishEnabled: false,
     apiBaseUrl: 'https://provider.test', saveHistory: true },
@@ -99,21 +101,34 @@ beforeEach(async () => {
 afterEach(() => { mocks.appEvents.get('will-quit')?.(); vi.useRealTimers(); });
 
 describe('main dictation integration', () => {
-  it('sandboxes both windows and allows microphone permission only for the widget', async () => {
+  it('sandboxes both windows and allows only audio media for the widget and dashboard on the app page', async () => {
     expect(mocks.windows[0].options?.webPreferences).toMatchObject({ sandbox: true, contextIsolation: true, nodeIntegration: false });
     expect(mocks.windows[0].options?.webPreferences?.preload).toMatch(/preload\.cjs$/);
+    const appUrl = `${pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), '../dist/index.html')).href}#/settings`;
+    const audio = { mediaTypes: ['audio'], requestingUrl: appUrl };
     const grant = vi.fn();
-    mocks.permissionRequest!(mocks.windows[0].webContents, 'media', grant);
+    mocks.permissionRequest!(mocks.windows[0].webContents, 'media', grant, audio);
     expect(grant).toHaveBeenCalledWith(true);
     grant.mockClear();
-    mocks.permissionRequest!(mocks.windows[0].webContents, 'geolocation', grant);
+    mocks.permissionRequest!(mocks.windows[0].webContents, 'media', grant, { mediaTypes: ['audio', 'video'], requestingUrl: appUrl });
     expect(grant).toHaveBeenCalledWith(false);
-    expect(mocks.permissionCheck!(null, 'media')).toBe(false);
+    grant.mockClear();
+    mocks.permissionRequest!(mocks.windows[0].webContents, 'geolocation', grant, { requestingUrl: appUrl });
+    expect(grant).toHaveBeenCalledWith(false);
+    expect(mocks.permissionCheck!(null, 'media', '', { mediaType: 'audio', requestingUrl: appUrl })).toBe(false);
+    expect(mocks.permissionCheck!(mocks.windows[0].webContents, 'media', '', { mediaType: 'audio', requestingUrl: appUrl })).toBe(true);
+    expect(mocks.permissionCheck!(mocks.windows[0].webContents, 'media', '', { mediaType: 'video', requestingUrl: appUrl })).toBe(false);
     mocks.appEvents.get('second-instance')?.();
     await Promise.resolve();
     expect(mocks.windows[1].options?.webPreferences?.sandbox).toBe(true);
     grant.mockClear();
-    mocks.permissionRequest!(mocks.windows[1].webContents, 'media', grant);
+    mocks.permissionRequest!(mocks.windows[1].webContents, 'media', grant, audio);
+    expect(grant).toHaveBeenCalledWith(true);
+    grant.mockClear();
+    mocks.permissionRequest!(mocks.windows[1].webContents, 'media', grant, { mediaTypes: ['audio'], requestingUrl: 'https://example.com/' });
+    expect(grant).toHaveBeenCalledWith(false);
+    grant.mockClear();
+    mocks.permissionRequest!({}, 'media', grant, audio);
     expect(grant).toHaveBeenCalledWith(false);
     const navigation = { preventDefault: vi.fn() };
     mocks.windows[0].webContents.emit('will-navigate', navigation, 'https://example.com/phish');

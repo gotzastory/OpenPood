@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { createRoot } from "react-dom/client";
 import { ELEVENLABS_API_BASE, ELEVENLABS_DEFAULT_MODEL, isElevenLabsProvider } from "../lib/elevenlabs";
 import { resolveInitialTheme } from "../lib/theme";
+import { MIC_PERMISSION_HINT, micOptions, useMicDevices, type MicDeviceList } from "../lib/micDevices";
 
 interface ProviderPreset {
   key: "openai" | "openrouter" | "gemini" | "elevenlabs";
@@ -91,7 +92,6 @@ function Waveform() {
 export function OnboardingPage() {
   const [state, setState] = useState<OnboardingState | null>(null);
   const [hasSavedApiKey, setHasSavedApiKey] = useState(false);
-  const [mics, setMics] = useState<MediaDeviceInfo[]>([]);
   const [micStatus, setMicStatus] = useState("ยังไม่ได้เชื่อมต่อ");
   const [micError, setMicError] = useState("");
   const [saveError, setSaveError] = useState("");
@@ -101,6 +101,8 @@ export function OnboardingPage() {
   const audioRef = useRef<AudioContext | null>(null);
   const rafRef = useRef(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  // Lists real mics while step 2 is shown and refreshes on devicechange.
+  const micList = useMicDevices(state?.step === 2);
 
   useEffect(() => {
     let active = true;
@@ -133,33 +135,6 @@ export function OnboardingPage() {
       void audioRef.current?.close();
     };
   }, []);
-
-  useEffect(() => {
-    if (!state || state.step !== 2) return;
-    let cancelled = false;
-    if (!navigator.mediaDevices) {
-      setMicError("เบราว์เซอร์ไม่รองรับการเข้าถึงไมโครโฟน");
-      return;
-    }
-    void (async () => {
-      try {
-        const probe = await navigator.mediaDevices.getUserMedia({
-          audio: true,
-        });
-        probe.getTracks().forEach((track) => track.stop());
-      } catch {
-        // Permission denied: enumerateDevices may still return default entries.
-      }
-      const devices = await navigator.mediaDevices
-        .enumerateDevices()
-        .catch(() => [] as MediaDeviceInfo[]);
-      if (!cancelled)
-        setMics(devices.filter((device) => device.kind === "audioinput"));
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [state?.step]);
 
   useEffect(() => {
     if (!state || state.step !== 2 || !canvasRef.current) return;
@@ -361,7 +336,7 @@ export function OnboardingPage() {
           {state.step === 2 && (
             <MicrophoneStep
               state={state}
-              mics={mics}
+              micList={micList}
               status={micStatus}
               error={micError}
               canvasRef={canvasRef}
@@ -507,7 +482,7 @@ function ProviderStep({
 
 function MicrophoneStep({
   state,
-  mics,
+  micList,
   status,
   error,
   canvasRef,
@@ -516,7 +491,7 @@ function MicrophoneStep({
   onNext,
 }: {
   state: OnboardingState;
-  mics: MediaDeviceInfo[];
+  micList: MicDeviceList | null;
   status: string;
   error: string;
   canvasRef: RefObject<HTMLCanvasElement | null>;
@@ -542,14 +517,20 @@ function MicrophoneStep({
         className="select w-full"
         value={state.micDeviceId}
         onChange={(event) => onMicChange(event.target.value)}
+        aria-describedby={micList?.permission === "denied" ? "ob-mic-hint" : undefined}
       >
         <option value="">ค่าเริ่มต้นของระบบ</option>
-        {mics.map((mic, index) => (
-          <option key={mic.deviceId} value={mic.deviceId}>
-            {mic.label || `Microphone ${index + 1}`}
+        {micOptions(micList?.devices ?? null, state.micDeviceId).map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
           </option>
         ))}
       </select>
+      {micList?.permission === "denied" && (
+        <div id="ob-mic-hint" role="status" className="alert alert-warning alert-soft mt-2 px-3 py-2 text-xs">
+          {MIC_PERMISSION_HINT}
+        </div>
+      )}
       <div className="mt-4 flex items-center gap-2 text-xs text-secondary">
         <span
           className={`status ${error ? "status-error" : status.startsWith("กำลัง") ? "status-success" : "status-neutral"}`}
