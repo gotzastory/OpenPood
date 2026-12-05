@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { createRoot } from "react-dom/client";
 import { ELEVENLABS_API_BASE, ELEVENLABS_DEFAULT_MODEL, isElevenLabsProvider } from "../lib/elevenlabs";
+import { resolveInitialTheme } from "../lib/theme";
 
 interface ProviderPreset {
   key: "openai" | "openrouter" | "gemini" | "elevenlabs";
@@ -693,5 +694,8 @@ function TestStep({
 }
 
 export function mountOnboarding(root: HTMLElement) {
+  // Match the dashboard: apply the saved (or OS) theme explicitly so
+  // `:root[data-theme="dark"]` rules, such as the dark card hover, take effect.
+  document.documentElement.dataset.theme = resolveInitialTheme();
   createRoot(root).render(<OnboardingPage />);
 }

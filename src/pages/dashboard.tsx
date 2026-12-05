@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { DashboardNavItem } from "../components/DashboardNavItem";
 import { UsageNavItem } from "../components/UsageNavItem";
 import { icons } from "../lib/icons";
+import { resolveInitialTheme, THEME_STORAGE_KEY, type Theme } from "../lib/theme";
 import { AppsPage } from "./apps";
 import { DictionaryPage } from "./dictionary";
 import { HistoryPage } from "./history";
@@ -17,21 +18,7 @@ const NAV_ITEMS: { route: Route; label: string; icon: string }[] = [
   { route: "/apps", label: "แอป", icon: icons.apps },
 ];
 
-type Theme = "light" | "dark";
-
-const THEME_STORAGE_KEY = "openpood-theme";
-
-export function resolveInitialTheme(): Theme {
-  try {
-    const stored = localStorage.getItem(THEME_STORAGE_KEY);
-    if (stored === "light" || stored === "dark") return stored;
-  } catch {
-    // Storage can be unavailable; fall back to the OS preference.
-  }
-  return window.matchMedia?.("(prefers-color-scheme: dark)").matches
-    ? "dark"
-    : "light";
-}
+export { resolveInitialTheme };
 
 export function routeFromHash(hash: string): Route {
   const route = hash.replace(/^#/, "") || "/";
