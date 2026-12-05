@@ -127,7 +127,7 @@ export async function listMicDevices(
 export function watchMicDevices(
   media: MediaDevicesLike | undefined,
   onList: (list: MicDeviceList) => void,
-  timeoutMs = RUNTIME.micStartTimeoutMs,
+  timeoutMs: number = RUNTIME.micStartTimeoutMs,
 ): () => void {
   let stopped = false;
   let sequence = 0;
