@@ -273,3 +273,13 @@
   background: url('/brand/openpood-logo.png') center / contain no-repeat;
   clip-path: inset(0 72% 0 0);
 }
+
+/* History copy tooltip: anchor the bubble's right edge to the button instead of
+   centering it, and use the small size, so it stays inside the action column and
+   the table's overflow box. The arrow stays centered on the button. */
+.history-copy-tip.tooltip[data-tip]::before {
+  --tt-trans: 0%;
+  left: auto;
+  right: 0;
+  font-size: 0.75rem;
+}
