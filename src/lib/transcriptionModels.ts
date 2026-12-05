@@ -36,7 +36,7 @@ export const GEMINI_MODELS: TranscriptionModel[] = [
 ];
 
 // OpenRouter's /models?output_modalities=transcription list.
-// Re-checked against OpenRouter's speech-to-text collection on 2026-11-18.
+// Re-checked against OpenRouter's speech-to-text collection on 2026-12-05.
 // First entry is the app default when switching the Settings provider to OpenRouter.
 export const OPENROUTER_MODELS: TranscriptionModel[] = [
   {
@@ -54,6 +54,10 @@ export const OPENROUTER_MODELS: TranscriptionModel[] = [
   {
     id: "google/gemini-3.5-transcribe",
     name: "Google — Gemini 3.5 Transcribe (แนะนำ)",
+  },
+  {
+    id: "fish-audio/transcribe-2-pro:free",
+    name: "Fish Audio — Transcribe 2 Pro (free)",
   },
   {
     id: "fish-audio/transcribe-1-pro",
@@ -112,12 +116,20 @@ export const OPENROUTER_MODELS: TranscriptionModel[] = [
   { id: "qwen/qwen3-asr-1.7b", name: "Qwen — Qwen3 ASR 1.7B" },
   { id: "qwen/qwen3-asr-0.6b", name: "Qwen — Qwen3 ASR 0.6B" },
   {
+    id: "microsoft/mai-transcribe-2.5",
+    name: "Microsoft — MAI-Transcribe 2.5",
+  },
+  {
     id: "microsoft/mai-transcribe-2",
     name: "Microsoft — MAI-Transcribe 2",
   },
   {
     id: "microsoft/mai-transcribe-1.5",
     name: "Microsoft — MAI-Transcribe 1.5",
+  },
+  {
+    id: "microsoft/azure-llm-speech",
+    name: "Microsoft — Azure LLM Speech",
   },
   { id: "x-ai/grok-stt-2.0", name: "xAI — Grok STT 2.0" },
   { id: "x-ai/grok-stt-1.0", name: "xAI — Grok STT 1.0" },

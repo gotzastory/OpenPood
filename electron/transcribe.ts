@@ -40,6 +40,17 @@ export function normalizeThaiSpacing(text: string): string {
     .trim();
 }
 
+// Some STT models emit special tokens such as `<|speaker:0|>` (Fish Audio
+// Transcribe 2 Pro) or Whisper-style `<|en|>` / `<|0.00|>`. They are never
+// part of what the user said, so drop them (plus the space after each) before
+// anything else sees the text. Raw spacing elsewhere is kept for stripFillers.
+const SPECIAL_TOKEN = /<\|[^|<>\r\n]{0,64}\|>[ \t]*/g;
+
+export function stripSpecialTokens(text: string): string {
+  if (!text.includes('<|')) return text;
+  return text.replace(SPECIAL_TOKEN, '').trim();
+}
+
 function looksWrongLanguage(text: string): boolean {
   const letters = text.replace(/[\s\d\p{P}\p{S}]/gu, '');
   if (letters.length < 4) return false;
@@ -89,6 +100,19 @@ function apiLanguage(settings: AppSettings): string {
 }
 
 async function requestTranscription(
+  audioBuffer: Buffer,
+  mimeType: string,
+  settings: AppSettings,
+  promptBias: string,
+  language: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  return stripSpecialTokens(
+    await requestProviderTranscription(audioBuffer, mimeType, settings, promptBias, language, signal),
+  );
+}
+
+async function requestProviderTranscription(
   audioBuffer: Buffer,
   mimeType: string,
   settings: AppSettings,
