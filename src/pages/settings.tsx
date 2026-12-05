@@ -424,7 +424,11 @@ export function SettingsPage() {
 
       <UpdatePanel />
 
-      <div className="mt-4 flex items-center justify-end border-t border-base-300 py-3">
+      {/* Sticky so the save action stays in reach while scrolling the long form.
+          The negative bottom offset and matching bottom padding cancel #content's
+          py-5 / lg:py-8, so the bar sits flush with the window edge and no form
+          content shows through underneath it. */}
+      <div className="settings-save-bar sticky -bottom-5 z-10 -mb-5 mt-4 flex items-center justify-end border-t border-base-300 bg-base-200 pt-3 pb-8 lg:-bottom-8 lg:-mb-8 lg:pb-11">
         <button
           type="button"
           className={`${BTN_PRIMARY} px-5`}
@@ -435,7 +439,7 @@ export function SettingsPage() {
           {saving ? "กำลังบันทึก…" : "บันทึกการตั้งค่า"}
         </button>
       </div>
-      <StatusToast text={message.text} kind={message.kind} />
+      <StatusToast text={message.text} kind={message.kind} raised />
     </div>
   );
 }

@@ -6,9 +6,10 @@ import { PAGE_TITLE } from "../lib/uiClasses";
 import { CorrectionRule as CorrectionRuleItem } from "../components/CorrectionRule";
 import { DictionaryWord } from "../components/DictionaryWord";
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
+// User-facing messages stay in Thai; the raw error (often an English IPC
+// message) only goes to the console.
+const LOAD_ERROR = "โหลดคำศัพท์ไม่สำเร็จ กรุณาลองอีกครั้ง";
+const SAVE_ERROR = "บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง";
 
 export function DictionaryPage() {
   const [words, setWords] = useState<string[] | null>(null);
@@ -18,9 +19,12 @@ export function DictionaryPage() {
   const [fromInput, setFromInput] = useState("");
   const [toInput, setToInput] = useState("");
   const [error, setError] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
+    setLoadFailed(false);
     void Promise.all([
       window.typeless.listDictionary(),
       window.typeless.listCorrections(),
@@ -29,16 +33,37 @@ export function DictionaryPage() {
         if (!active) return;
         setWords(nextWords);
         setCorrections(nextCorrections);
+        setError("");
       })
       .catch((err: unknown) => {
         console.error(err);
-        if (active) setError(errorMessage(err));
+        if (!active) return;
+        setLoadFailed(true);
+        setError(LOAD_ERROR);
       });
-    document.getElementById("content")?.focus({ preventScroll: true });
     return () => {
       active = false;
     };
+  }, [loadAttempt]);
+
+  useEffect(() => {
+    document.getElementById("content")?.focus({ preventScroll: true });
   }, []);
+
+  const retryLoad = () => {
+    setError("");
+    setLoadAttempt((attempt) => attempt + 1);
+  };
+
+  const listPlaceholder = () =>
+    loadFailed ? (
+      <span className="text-secondary">โหลดรายการไม่สำเร็จ</span>
+    ) : (
+      <>
+        <span className="loading loading-spinner loading-sm" aria-hidden="true" />
+        กำลังโหลด...
+      </>
+    );
 
   const addWord = async (event: FormEvent) => {
     event.preventDefault();
@@ -50,7 +75,7 @@ export function DictionaryPage() {
       setError("");
     } catch (err) {
       console.error(err);
-      setError(errorMessage(err));
+      setError(SAVE_ERROR);
     }
   };
 
@@ -61,7 +86,7 @@ export function DictionaryPage() {
       setError("");
     } catch (err) {
       console.error(err);
-      setError(errorMessage(err));
+      setError(SAVE_ERROR);
     }
   };
 
@@ -77,7 +102,7 @@ export function DictionaryPage() {
       setError("");
     } catch (err) {
       console.error(err);
-      setError(errorMessage(err));
+      setError(SAVE_ERROR);
     }
   };
 
@@ -90,7 +115,7 @@ export function DictionaryPage() {
       setError("");
     } catch (err) {
       console.error(err);
-      setError(errorMessage(err));
+      setError(SAVE_ERROR);
     }
   };
 
@@ -105,7 +130,13 @@ export function DictionaryPage() {
 
       {error && (
         <div role="alert" className="alert alert-error alert-soft mb-4 text-sm">
-          {error}
+          <span>{error}</span>
+          {loadFailed && (
+            <button type="button" className="btn btn-sm" onClick={retryLoad}>
+              <Icon svg={icons.refresh} />
+              <span>ลองอีกครั้ง</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -172,8 +203,7 @@ export function DictionaryPage() {
           <div className="flex flex-wrap gap-2">
             {words === null ? (
               <div className="flex w-full items-center justify-center gap-2 py-10 text-sm text-secondary" role="status">
-                <span className="loading loading-spinner loading-sm" aria-hidden="true" />
-                กำลังโหลด...
+                {listPlaceholder()}
               </div>
             ) : words.length === 0 ? (
               <div className="w-full py-10 text-center text-sm text-secondary">ยังไม่มีคำในพจนานุกรม</div>
@@ -228,8 +258,7 @@ export function DictionaryPage() {
         <ul className="list rounded-box border border-base-300 bg-base-100">
           {corrections === null ? (
             <li className="flex items-center justify-center gap-2 py-10 text-sm text-secondary" role="status">
-              <span className="loading loading-spinner loading-sm" aria-hidden="true" />
-              กำลังโหลด...
+              {listPlaceholder()}
             </li>
           ) : corrections.length === 0 ? (
             <li className="py-10 text-center text-sm text-secondary">ยังไม่มีกฎแก้คำ</li>
