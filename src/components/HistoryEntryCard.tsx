@@ -28,7 +28,11 @@ export function HistoryEntryCard({
       </td>
       {/* Icon-only so the action column stays narrow and visible at the 760px minimum window. */}
       <td className="w-px whitespace-nowrap align-top text-right">
-        <div className="tooltip tooltip-left" data-tip={copied ? "คัดลอกแล้ว" : "คัดลอก"}>
+        {/* tooltip-top sits above the button and history-copy-tip right-aligns a short, small
+            bubble, so it stays inside the action column and never covers the duration
+            column or its header. The copied state shows as the green check, the toast,
+            and the aria-label. */}
+        <div className="history-copy-tip tooltip tooltip-top" data-tip="คัดลอก">
           <button
             type="button"
             className={`btn btn-ghost btn-sm btn-square ${copied ? "text-success" : ""}`}

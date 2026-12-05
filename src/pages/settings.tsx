@@ -201,12 +201,7 @@ export function SettingsPage() {
       setMessage({ text: "บันทึกแล้ว", kind: "success" });
     } catch (error: unknown) {
       console.error(error);
-      const reason =
-        error instanceof Error ? error.message.split(/Error: /).pop() : "";
-      setMessage({
-        text: reason || "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง",
-        kind: "error",
-      });
+      setMessage({ text: saveErrorMessage(error), kind: "error" });
     } finally {
       setSaving(false);
       window.setTimeout(() => setMessage({ text: "", kind: "idle" }), 4000);
@@ -425,10 +420,10 @@ export function SettingsPage() {
       <UpdatePanel />
 
       {/* Sticky so the save action stays in reach while scrolling the long form.
-          The negative bottom offset and matching bottom padding cancel #content's
-          py-5 / lg:py-8, so the bar sits flush with the window edge and no form
-          content shows through underneath it. */}
-      <div className="settings-save-bar sticky -bottom-5 z-10 -mb-5 mt-4 flex items-center justify-end border-t border-base-300 bg-base-200 pt-3 pb-8 lg:-bottom-8 lg:-mb-8 lg:pb-11">
+          The negative bottom offset and margin cancel #content's py-5 / lg:py-8,
+          so the bar sits flush with the window edge (no form content shows
+          underneath) and has the same py-3 height at every window size. */}
+      <div className="settings-save-bar sticky -bottom-5 z-10 -mb-5 mt-4 flex items-center justify-end border-t border-base-300 bg-base-200 py-3 lg:-bottom-8 lg:-mb-8">
         <button
           type="button"
           className={`${BTN_PRIMARY} px-5`}
@@ -442,6 +437,21 @@ export function SettingsPage() {
       <StatusToast text={message.text} kind={message.kind} raised />
     </div>
   );
+}
+
+const SAVE_ERROR_FALLBACK = "บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง";
+
+/**
+ * User-facing text for a failed save. The main process throws Thai validation
+ * messages (electron/config.ts) that are worth showing; anything else, such as
+ * an English IPC or system error, falls back to a generic Thai message. The
+ * raw error is still logged to the console by the caller.
+ */
+export function saveErrorMessage(error: unknown): string {
+  const raw = error instanceof Error ? error.message : "";
+  // IPC wraps errors as "Error invoking remote method '...': Error: <message>".
+  const reason = raw.split(/Error: /).pop()?.trim() ?? "";
+  return /[฀-๿]/.test(reason) ? reason : SAVE_ERROR_FALLBACK;
 }
 
 function Toggle({

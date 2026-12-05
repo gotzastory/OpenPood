@@ -128,7 +128,7 @@ export function HistoryPage() {
         </div>
       )}
 
-      <StatusToast text={status} kind={status.includes("ไม่สำเร็จ") ? "error" : "success"} />
+      <StatusToast text={status} kind={status.includes("ไม่สำเร็จ") ? "error" : "success"} align="center" />
 
       {loadError ? (
         <div role="alert" className="alert alert-error alert-soft text-sm">
