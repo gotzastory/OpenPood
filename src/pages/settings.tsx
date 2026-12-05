@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { UpdatePanel } from '../components/UpdatePanel';
-import { RUNTIME } from '../lib/runtimeConfig';
+import { MIC_PERMISSION_HINT, micOptions, useMicDevices } from "../lib/micDevices";
 import type { AppSettings } from "../types";
 import { ELEVENLABS_API_BASE, ELEVENLABS_STT_ONLY_MESSAGE, isElevenLabsProvider } from "../lib/elevenlabs";
 import {
@@ -83,21 +83,6 @@ function detectProvider(baseUrl: string): ProviderKey {
   return "custom";
 }
 
-async function listMicDevices(): Promise<MediaDeviceInfo[]> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const probe = navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
-      // Also stops a stream granted after timeout or page unmount.
-      stream.getTracks().forEach((track) => track.stop());
-    }).catch(() => undefined);
-    await Promise.race([probe, new Promise<void>((resolve) => { timer = setTimeout(resolve, RUNTIME.micStartTimeoutMs); })]);
-    const devices = await navigator.mediaDevices.enumerateDevices();
-    return devices.filter((device) => device.kind === "audioinput");
-  } catch {
-    return [];
-  } finally { clearTimeout(timer); }
-}
-
 function initialForm(settings: AppSettings): SettingsForm {
   return {
     apiKey: "",
@@ -120,7 +105,7 @@ function initialForm(settings: AppSettings): SettingsForm {
 export function SettingsPage() {
   const [form, setForm] = useState<SettingsForm | null>(null);
   const [provider, setProvider] = useState<ProviderKey>("custom");
-  const [mics, setMics] = useState<MediaDeviceInfo[]>([]);
+  const micList = useMicDevices();
   const [loadingError, setLoadingError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{
@@ -140,8 +125,6 @@ export function SettingsPage() {
         console.error(error);
         if (active) setLoadingError(true);
       });
-    void listMicDevices().then((devices) => { if (active) setMics(devices); });
-
     document.getElementById("content")?.focus({ preventScroll: true });
     return () => {
       active = false;
@@ -371,14 +354,18 @@ export function SettingsPage() {
             className={FIELD_SELECT}
             value={form.micDeviceId}
             onChange={(event) => update("micDeviceId", event.target.value)}
+            aria-describedby={micList?.permission === "denied" ? "settings-mic-hint" : undefined}
           >
             <option value="">ค่าเริ่มต้นของระบบ</option>
-            {mics.map((mic, index) => (
-              <option key={mic.deviceId} value={mic.deviceId}>
-                {mic.label || `Microphone ${index + 1}`}
-              </option>
+            {micOptions(micList?.devices ?? null, form.micDeviceId).map((option) => (
+              <option key={option.value} value={option.value}>{option.label}</option>
             ))}
           </select>
+          {micList?.permission === "denied" && (
+            <div id="settings-mic-hint" role="status" className="alert alert-warning alert-soft mt-1 px-3 py-2 text-xs">
+              {MIC_PERMISSION_HINT}
+            </div>
+          )}
           <label className={FIELD_LABEL} htmlFor="settings-duration">
             ระยะเวลาอัดสูงสุด <span className="badge badge-soft badge-sm ml-1">{form.maxDurationSec} วินาที</span>
           </label>

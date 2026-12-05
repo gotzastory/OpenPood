@@ -9,7 +9,7 @@ import { pasteAtCursor } from './pasteText';
 import { addHistoryEntry, listHistory, clearHistory, historyStats, flushHistory, warmHistory } from './history';
 import { HistoryEncryptionUnavailable } from './historyRepository';
 import { PRELOAD_FILENAME } from './preloadOutput';
-import { isAppNavigationAllowed, isWidgetMediaAllowed } from './windowGuard';
+import { isAppMediaAllowed, isAppNavigationAllowed, type AppWindowKind, type MediaPermissionDetails } from './windowGuard';
 import { RUNTIME } from '../src/lib/runtimeConfig';
 import { measureStage, reportDuration, startPerformanceSampling } from './performance';
 import {
@@ -70,13 +70,33 @@ function hardenWindow(win: BrowserWindow) {
   });
 }
 
+function appWindowKind(contents: WebContents | null): AppWindowKind {
+  if (contents == null) return null;
+  if (contents === widget?.webContents) return 'widget';
+  if (contents === mainWindow?.webContents) return 'dashboard';
+  return null;
+}
+
+// Microphone (audio only) for the widget and the dashboard (Settings and
+// Onboarding list and test devices); everything else stays denied.
 function installSessionPermissions(): void {
-  const allowed = (contents: WebContents | null, permission: string) =>
-    isWidgetMediaAllowed(permission, contents != null && contents === widget?.webContents);
-  session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => {
-    callback(allowed(contents, permission));
+  const allowed = (
+    contents: WebContents | null,
+    permission: string,
+    details: MediaPermissionDetails & { requestingUrl?: string },
+  ) => isAppMediaAllowed(
+    permission,
+    details,
+    appWindowKind(contents),
+    details.requestingUrl || contents?.getURL() || '',
+    appPageUrl(),
+    VITE_DEV_SERVER_URL,
+  );
+  session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
+    callback(allowed(contents, permission, details as MediaPermissionDetails & { requestingUrl?: string }));
   });
-  session.defaultSession.setPermissionCheckHandler((contents, permission) => allowed(contents, permission));
+  session.defaultSession.setPermissionCheckHandler((contents, permission, _origin, details) =>
+    allowed(contents, permission, details));
 }
 
 const windowPreferences = {
