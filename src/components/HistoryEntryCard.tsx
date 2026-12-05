@@ -16,21 +16,28 @@ export function HistoryEntryCard({
       <td className="whitespace-nowrap align-top text-xs text-secondary">
         {new Date(entry.timestamp).toLocaleString("th-TH")}
       </td>
-      <td className="min-w-48 whitespace-pre-wrap break-words align-top text-sm leading-5">
+      <td className="min-w-32 whitespace-pre-wrap break-words align-top text-sm leading-5">
         {entry.text || <i>(ว่าง)</i>}
       </td>
-      <td className="max-w-48 align-top text-xs break-words text-secondary">
+      <td className="max-w-32 align-top text-xs break-words text-secondary">
         {entry.model || "ไม่ระบุโมเดล"}
       </td>
-      <td className="align-top text-xs tabular-nums text-secondary">{entry.wordCount}</td>
-      <td className="align-top text-xs tabular-nums text-secondary">
+      <td className="whitespace-nowrap align-top text-xs tabular-nums text-secondary">{entry.wordCount}</td>
+      <td className="whitespace-nowrap align-top text-xs tabular-nums text-secondary">
         {(entry.durationMs / 1000).toFixed(1)} วิ
       </td>
-      <td className="align-top text-right">
-        <button type="button" className="btn btn-ghost btn-xs" onClick={onCopy}>
-          <Icon svg={copied ? icons.check : icons.copy} />
-          <span>{copied ? "คัดลอกแล้ว" : "คัดลอก"}</span>
-        </button>
+      {/* Icon-only so the action column stays narrow and visible at the 760px minimum window. */}
+      <td className="w-px whitespace-nowrap align-top text-right">
+        <div className="tooltip tooltip-left" data-tip={copied ? "คัดลอกแล้ว" : "คัดลอก"}>
+          <button
+            type="button"
+            className={`btn btn-ghost btn-sm btn-square ${copied ? "text-success" : ""}`}
+            aria-label={copied ? "คัดลอกข้อความแล้ว" : "คัดลอกข้อความ"}
+            onClick={onCopy}
+          >
+            <Icon svg={copied ? icons.check : icons.copy} />
+          </button>
+        </div>
       </td>
     </tr>
   );

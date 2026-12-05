@@ -465,10 +465,10 @@ function ProviderStep({
             className="ob-provider-card"
             onClick={() => onProviderChange(item.key)}
           >
-            <span className="mb-1 block text-sm">
+            <span className="ob-provider-card__title mb-1 block text-sm">
               {item.name}
             </span>
-            <span className="block break-words text-xs leading-relaxed text-secondary">
+            <span className="ob-provider-card__sub block break-words text-xs leading-relaxed text-secondary">
               {item.sub}
             </span>
           </button>
