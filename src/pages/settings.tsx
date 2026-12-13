@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { UpdatePanel } from '../components/UpdatePanel';
+import { UpdatePanel } from "../components/UpdatePanel";
+import { HotkeyBadges, HotkeyModal } from "../components/HotkeyModal";
 import { MIC_PERMISSION_HINT, micOptions, useMicDevices } from "../lib/micDevices";
 import type { AppSettings } from "../types";
 import { ELEVENLABS_API_BASE, ELEVENLABS_STT_ONLY_MESSAGE, isElevenLabsProvider } from "../lib/elevenlabs";
@@ -11,17 +12,18 @@ import {
   type TranscriptionModel,
 } from "../lib/transcriptionModels";
 import { StatusToast } from "../components/StatusToast";
+import { Icon } from "../components/Icon";
+import { icons } from "../lib/icons";
 import {
   BTN_PRIMARY,
   FIELD_INPUT,
   FIELD_LABEL,
   FIELD_SELECT,
-  PAGE_TITLE,
 } from "../lib/uiClasses";
 
 type ProviderKey = "openai" | "openrouter" | "gemini" | "elevenlabs" | "custom";
 
-type SettingsForm = Pick<
+export type SettingsForm = Pick<
   AppSettings,
   | "apiBaseUrl"
   | "model"
@@ -75,6 +77,13 @@ const TRANSLATE_LANGUAGES: Record<string, string> = {
   vi: "เวียดนาม",
 };
 
+type ShortcutKey = "hotkey" | "translateHotkey";
+
+const SHORTCUTS: { key: ShortcutKey; name: string }[] = [
+  { key: "hotkey", name: "Dictate" },
+  { key: "translateHotkey", name: "Translate" },
+];
+
 function detectProvider(baseUrl: string): ProviderKey {
   if (isElevenLabsProvider({ apiBaseUrl: baseUrl })) return "elevenlabs";
   if (baseUrl === PROVIDER_PRESETS.openai.baseUrl) return "openai";
@@ -104,10 +113,16 @@ function initialForm(settings: AppSettings): SettingsForm {
 
 export function SettingsPage() {
   const [form, setForm] = useState<SettingsForm | null>(null);
+  // Last saved values, to show the "unsaved changes" note in the save bar.
+  const [savedForm, setSavedForm] = useState<SettingsForm | null>(null);
   const [provider, setProvider] = useState<ProviderKey>("custom");
   const micList = useMicDevices();
   const [loadingError, setLoadingError] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [showApiKey, setShowApiKey] = useState(false);
+  // Hotkeys save on their own from the modal (like Home), outside the form's save bar.
+  const [hotkeys, setHotkeys] = useState<Pick<AppSettings, ShortcutKey> | null>(null);
+  const [editingShortcut, setEditingShortcut] = useState<(typeof SHORTCUTS)[number] | null>(null);
   const [message, setMessage] = useState<{
     text: string;
     kind: "idle" | "success" | "error";
@@ -118,7 +133,10 @@ export function SettingsPage() {
     void window.typeless.getSettings()
       .then((settings) => {
         if (!active) return;
-        setForm(initialForm(settings));
+        const initial = initialForm(settings);
+        setForm(initial);
+        setSavedForm(initial);
+        setHotkeys({ hotkey: settings.hotkey, translateHotkey: settings.translateHotkey });
         setProvider(detectProvider(settings.apiBaseUrl));
       })
       .catch((error: unknown) => {
@@ -159,6 +177,14 @@ export function SettingsPage() {
     );
   };
 
+  // Only the hotkey is sent, so unsaved form edits are neither saved nor reset.
+  const saveShortcut = async (key: ShortcutKey, hotkey: string) => {
+    const next = await window.typeless.setSettings({ [key]: hotkey });
+    setHotkeys({ hotkey: next.hotkey, translateHotkey: next.translateHotkey });
+    setMessage({ text: "บันทึกคีย์ลัดแล้ว", kind: "success" });
+    window.setTimeout(() => setMessage({ text: "", kind: "idle" }), 4000);
+  };
+
   const save = async () => {
     if (!form) return;
     setSaving(true);
@@ -179,7 +205,10 @@ export function SettingsPage() {
         launchAtStartup: form.launchAtStartup,
         saveHistory: form.saveHistory,
       });
-      setForm(initialForm(next));
+      const nextForm = initialForm(next);
+      setForm(nextForm);
+      setSavedForm(nextForm);
+      setShowApiKey(false);
       setProvider(detectProvider(next.apiBaseUrl));
       setMessage({ text: "บันทึกแล้ว", kind: "success" });
     } catch (error: unknown) {
@@ -212,217 +241,337 @@ export function SettingsPage() {
 
   const models = provider === "custom" ? [] : PROVIDER_PRESETS[provider].models;
   const sttOnly = isElevenLabsProvider(form);
+  const dirty = isSettingsDirty(form, savedForm);
 
   return (
     <div className="settings-page mx-auto w-full">
-      <header className="mb-4">
-        <h1 className={PAGE_TITLE}>การตั้งค่า</h1>
+      <header className="mb-5">
+        <h1 className="text-3xl font-semibold tracking-tight">การตั้งค่า</h1>
         <p className="mt-1 text-sm text-secondary">
-          ตั้งค่าการถอดเสียง ผลลัพธ์ และอุปกรณ์ของ OpenPood
+          ค่าทั้งหมดเก็บเป็น JSON ในเครื่อง · API Key เข้ารหัสด้วย Windows DPAPI
         </p>
       </header>
 
       <div className="settings-columns">
-        <fieldset className="fieldset rounded-box border border-base-300 bg-base-100 p-4" aria-labelledby="provider-title">
-          <legend id="provider-title" className="fieldset-legend text-base font-semibold">ผู้ให้บริการและโมเดล</legend>
-          <label className={FIELD_LABEL} htmlFor="settings-provider">ผู้ให้บริการ</label>
-          <select
-            id="settings-provider"
-            className={FIELD_SELECT}
-            value={provider}
-            onChange={(event) => changeProvider(event.target.value as ProviderKey)}
+        {/* Left: provider + shortcuts; right: output + devices + update. */}
+        <div className="settings-columns-main">
+          <fieldset
+            className="fieldset rounded-2xl border border-base-300 bg-base-100 p-5"
+            aria-labelledby="provider-title"
+            aria-describedby="provider-subtitle"
           >
-            <option value="openai">OpenAI (api.openai.com)</option>
-            <option value="openrouter">OpenRouter (openrouter.ai)</option>
-            <option value="gemini">Gemini (Google AI Studio)</option>
-            <option value="elevenlabs">ElevenLabs (Speech to Text)</option>
-            <option value="custom">กำหนดเอง</option>
-          </select>
-          <label className={FIELD_LABEL} htmlFor="settings-api-key">API Key</label>
-          <input
-            id="settings-api-key"
-            className={FIELD_INPUT}
-            type="password"
-            value={form.apiKey}
-            onChange={(event) => update("apiKey", event.target.value)}
-            placeholder={
-              form.hasApiKey
-                ? "•••• บันทึกไว้แล้ว — พิมพ์ใหม่เพื่อเปลี่ยน"
-                : provider === "gemini"
-                  ? "AIza..."
-                  : sttOnly ? "ElevenLabs API key"
-                  : "sk-..."
-            }
-          />
-          <label className={FIELD_LABEL} htmlFor="settings-base-url">API Base URL</label>
-          <input
-            id="settings-base-url"
-            className={FIELD_INPUT}
-            type="text"
-            value={form.apiBaseUrl}
-            disabled={provider !== "custom"}
-            onChange={(event) => update("apiBaseUrl", event.target.value)}
-          />
-          <label className={FIELD_LABEL} htmlFor="settings-model">Model</label>
-          {provider === "custom" ? (
+            <legend id="provider-title" className="fieldset-legend text-base font-semibold">
+              ผู้ให้บริการและโมเดล
+            </legend>
+            <p id="provider-subtitle" className="settings-card-subtitle">
+              เลือก provider แล้วแอปจะเติม Base URL และ model ให้อัตโนมัติ
+            </p>
+            <label className={FIELD_LABEL} htmlFor="settings-provider">ผู้ให้บริการ</label>
+            <select
+              id="settings-provider"
+              className={FIELD_SELECT}
+              value={provider}
+              onChange={(event) => changeProvider(event.target.value as ProviderKey)}
+            >
+              <option value="openai">OpenAI (api.openai.com)</option>
+              <option value="openrouter">OpenRouter (openrouter.ai)</option>
+              <option value="gemini">Gemini (Google AI Studio)</option>
+              <option value="elevenlabs">ElevenLabs (Speech to Text)</option>
+              <option value="custom">กำหนดเอง</option>
+            </select>
+            <label className={FIELD_LABEL} htmlFor="settings-api-key">API Key</label>
+            {/* The saved key never comes back from the backend, so the show/hide
+                button appears only while the field holds a newly typed key. */}
+            <div className={`${FIELD_INPUT} settings-secret-field pr-1`}>
+              <input
+                id="settings-api-key"
+                className="grow"
+                type={showApiKey ? "text" : "password"}
+                value={form.apiKey}
+                autoComplete="off"
+                spellCheck={false}
+                aria-describedby="settings-api-key-hint"
+                onChange={(event) => {
+                  update("apiKey", event.target.value);
+                  if (!event.target.value) setShowApiKey(false);
+                }}
+                placeholder={
+                  form.hasApiKey
+                    ? "•••• บันทึกไว้แล้ว — พิมพ์ใหม่เพื่อเปลี่ยน"
+                    : provider === "gemini"
+                      ? "AIza..."
+                      : sttOnly ? "ElevenLabs API key"
+                      : "sk-..."
+                }
+              />
+              {form.apiKey && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs btn-square"
+                  aria-label={showApiKey ? "ซ่อน API Key" : "แสดง API Key"}
+                  aria-pressed={showApiKey}
+                  aria-controls="settings-api-key"
+                  onClick={() => setShowApiKey((current) => !current)}
+                >
+                  <Icon svg={showApiKey ? icons.eyeOff : icons.eye} />
+                </button>
+              )}
+            </div>
+            <p id="settings-api-key-hint" className="text-xs text-secondary">
+              คีย์ที่บันทึกไว้จะไม่ถูกส่งกลับมาแสดงในฟอร์ม
+            </p>
+            <label className={FIELD_LABEL} htmlFor="settings-base-url">API Base URL</label>
+            {/* Read-only (not disabled) for a preset provider: it looks like a normal
+                field and can still be selected and copied; the hint says why it is locked. */}
             <input
-              id="settings-model"
+              id="settings-base-url"
               className={FIELD_INPUT}
               type="text"
-              value={form.model}
-              onChange={(event) => update("model", event.target.value)}
-              placeholder="whisper-1"
+              value={form.apiBaseUrl}
+              readOnly={provider !== "custom"}
+              aria-describedby={provider !== "custom" ? "settings-base-url-hint" : undefined}
+              onChange={(event) => update("apiBaseUrl", event.target.value)}
             />
-          ) : (
+            {provider !== "custom" && (
+              <p id="settings-base-url-hint" className="text-xs text-secondary">
+                ล็อกตามผู้ให้บริการ · เลือก “กำหนดเอง” เพื่อแก้ไข
+              </p>
+            )}
+            <label className={FIELD_LABEL} htmlFor="settings-model">Model</label>
+            {provider === "custom" ? (
+              <input
+                id="settings-model"
+                className={FIELD_INPUT}
+                type="text"
+                value={form.model}
+                onChange={(event) => update("model", event.target.value)}
+                placeholder="whisper-1"
+              />
+            ) : (
+              <select
+                id="settings-model"
+                className={FIELD_SELECT}
+                value={form.model}
+                onChange={(event) => update("model", event.target.value)}
+              >
+                {models.map((model) => (
+                  <option key={model.id} value={model.id}>{model.name}</option>
+                ))}
+              </select>
+            )}
+            <label className={FIELD_LABEL} htmlFor="settings-language">ภาษา</label>
             <select
-              id="settings-model"
+              id="settings-language"
               className={FIELD_SELECT}
-              value={form.model}
-              onChange={(event) => update("model", event.target.value)}
+              value={form.language}
+              onChange={(event) => update("language", event.target.value)}
             >
-              {models.map((model) => (
-                <option key={model.id} value={model.id}>{model.name}</option>
-              ))}
+              <option value="">ไทย + อังกฤษ (แนะนำ)</option>
+              <option value="th">ไทยเท่านั้น</option>
+              <option value="en">อังกฤษเท่านั้น</option>
             </select>
-          )}
-          <label className={FIELD_LABEL} htmlFor="settings-language">ภาษา</label>
-          <select
-            id="settings-language"
-            className={FIELD_SELECT}
-            value={form.language}
-            onChange={(event) => update("language", event.target.value)}
+            <p className="label px-0 text-xs font-normal text-secondary">
+              โหมดแนะนำช่วยรองรับคำพูดหลายภาษา หากพูดภาษาเดียวเป็นหลัก ให้เลือกภาษานั้นเพื่อช่วยความแม่นยำ
+            </p>
+            {sttOnly && (
+              <div role="status" className="alert alert-info alert-soft mt-2 text-sm">
+                {ELEVENLABS_STT_ONLY_MESSAGE} · Dictionary ใช้กฎแก้คำในเครื่อง; ยังไม่ส่งคำศัพท์เป็น keyterms
+              </div>
+            )}
+          </fieldset>
+
+          <section
+            className="fieldset rounded-2xl border border-base-300 bg-base-100 p-5"
+            aria-labelledby="shortcuts-title"
+            aria-describedby="shortcuts-subtitle"
           >
-            <option value="">ไทย + อังกฤษ (แนะนำ)</option>
-            <option value="th">ไทยเท่านั้น</option>
-            <option value="en">อังกฤษเท่านั้น</option>
-          </select>
-          <p className="label px-0 text-xs font-normal text-secondary">
-            โหมดแนะนำช่วยรองรับคำพูดหลายภาษา หากพูดภาษาเดียวเป็นหลัก ให้เลือกภาษานั้นเพื่อช่วยความแม่นยำ
-          </p>
-          {sttOnly && (
-            <div role="status" className="alert alert-info alert-soft mt-2 text-sm">
-              {ELEVENLABS_STT_ONLY_MESSAGE} · Dictionary ใช้กฎแก้คำในเครื่อง; ยังไม่ส่งคำศัพท์เป็น keyterms
-            </div>
-          )}
-        </fieldset>
+            <h2 id="shortcuts-title" className="fieldset-legend text-base font-semibold">ปุ่มลัด</h2>
+            <p id="shortcuts-subtitle" className="settings-card-subtitle">
+              กดคีย์จริงเพื่อตั้งค่า ไม่ต้องจำรูปแบบคีย์ · มีผลทันทีที่บันทึกในหน้าต่างตั้งคีย์
+            </p>
+            <ul className="flex flex-col gap-3">
+              {SHORTCUTS.map((shortcut) => (
+                <li key={shortcut.key} className="settings-shortcut-row">
+                  <span className="min-w-0 flex-1 text-sm font-medium">{shortcut.name}</span>
+                  <span className="flex flex-wrap gap-1.5">
+                    {hotkeys ? <HotkeyBadges hotkey={hotkeys[shortcut.key]} /> : null}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm shrink-0 gap-2"
+                    disabled={!hotkeys}
+                    aria-label={`เปลี่ยนคีย์ลัด ${shortcut.name}`}
+                    onClick={() => setEditingShortcut(shortcut)}
+                  >
+                    <Icon svg={icons.keyboard} />
+                    <span>เปลี่ยน</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
 
         <div className="settings-columns-side">
-        <fieldset className="fieldset rounded-box border border-base-300 bg-base-100 p-4" aria-labelledby="output-title">
-          <legend id="output-title" className="fieldset-legend text-base font-semibold">ผลลัพธ์และการแปล</legend>
-          <label className={FIELD_LABEL} htmlFor="settings-translate">แปลเป็นภาษา (โหมด Translate)</label>
-          <select
-            id="settings-translate"
-            className={FIELD_SELECT}
-            value={form.translateTargetLang}
-            disabled={sttOnly}
-            onChange={(event) => update("translateTargetLang", event.target.value)}
+          <fieldset
+            className="fieldset rounded-2xl border border-base-300 bg-base-100 p-5"
+            aria-labelledby="output-title"
+            aria-describedby="output-subtitle"
           >
-            {Object.entries(TRANSLATE_LANGUAGES).map(([code, name]) => (
-              <option key={code} value={code}>{name}</option>
-            ))}
-          </select>
-          <Toggle
-            label="ตัดคำติดปากอัตโนมัติ"
-            hint="อืม, เอ่อ, um, uh — ไม่ใช้ AI"
-            checked={form.stripFillersEnabled}
-            onChange={(value) => update("stripFillersEnabled", value)}
-          />
-          <Toggle
-            label="ปรับข้อความด้วย AI"
-            hint="ใส่วรรคตอนและปรับโทนตามแอปปลายทาง"
-            checked={!sttOnly && form.aiPolishEnabled}
-            disabled={sttOnly}
-            onChange={(value) => update("aiPolishEnabled", value)}
-          />
-          <label className={FIELD_LABEL} htmlFor="settings-chat-model">Chat model (ใช้กับ AI polish และ Translate)</label>
-          <input
-            id="settings-chat-model"
-            className={FIELD_INPUT}
-            type="text"
-            value={form.chatModel}
-            disabled={sttOnly}
-            onChange={(event) => update("chatModel", event.target.value)}
-            placeholder="google/gemini-3.5-flash-lite"
-          />
-        </fieldset>
+            <legend id="output-title" className="fieldset-legend text-base font-semibold">
+              ผลลัพธ์และการแปล
+            </legend>
+            <p id="output-subtitle" className="settings-card-subtitle">
+              AI polish และ Translate ใช้ chat model (ElevenLabs ใช้ได้เฉพาะ Dictate)
+            </p>
+            <label className={FIELD_LABEL} htmlFor="settings-translate">แปลเป็นภาษา (โหมด Translate)</label>
+            <select
+              id="settings-translate"
+              className={FIELD_SELECT}
+              value={form.translateTargetLang}
+              disabled={sttOnly}
+              onChange={(event) => update("translateTargetLang", event.target.value)}
+            >
+              {Object.entries(TRANSLATE_LANGUAGES).map(([code, name]) => (
+                <option key={code} value={code}>{name}</option>
+              ))}
+            </select>
+            <Toggle
+              label="ตัดคำติดปากอัตโนมัติ"
+              hint="ลบ เอ่อ อ่า อืม (และ um, uh) ออกจากข้อความ ไม่ใช้ AI"
+              checked={form.stripFillersEnabled}
+              onChange={(value) => update("stripFillersEnabled", value)}
+            />
+            <Toggle
+              label="ปรับข้อความด้วย AI"
+              hint="เกลาประโยค Dictate ให้เรียบร้อยหลังถอดเสียง"
+              checked={!sttOnly && form.aiPolishEnabled}
+              disabled={sttOnly}
+              onChange={(value) => update("aiPolishEnabled", value)}
+            />
+            <label className={FIELD_LABEL} htmlFor="settings-chat-model">Chat model (ใช้กับ AI polish และ Translate)</label>
+            <input
+              id="settings-chat-model"
+              className={FIELD_INPUT}
+              type="text"
+              value={form.chatModel}
+              disabled={sttOnly}
+              onChange={(event) => update("chatModel", event.target.value)}
+              placeholder="google/gemini-3.5-flash-lite"
+              spellCheck={false}
+            />
+          </fieldset>
 
-        <fieldset className="fieldset rounded-box border border-base-300 bg-base-100 p-4" aria-labelledby="device-title">
-          <legend id="device-title" className="fieldset-legend text-base font-semibold">อุปกรณ์และระบบ</legend>
-          <label className={FIELD_LABEL} htmlFor="settings-mic">ไมโครโฟน</label>
-          <select
-            id="settings-mic"
-            className={FIELD_SELECT}
-            value={form.micDeviceId}
-            onChange={(event) => update("micDeviceId", event.target.value)}
-            aria-describedby={micList?.permission === "denied" ? "settings-mic-hint" : undefined}
+          <fieldset
+            className="fieldset rounded-2xl border border-base-300 bg-base-100 p-5"
+            aria-labelledby="device-title"
+            aria-describedby="device-subtitle"
           >
-            <option value="">ค่าเริ่มต้นของระบบ</option>
-            {micOptions(micList?.devices ?? null, form.micDeviceId).map((option) => (
-              <option key={option.value} value={option.value}>{option.label}</option>
-            ))}
-          </select>
-          {micList?.permission === "denied" && (
-            <div id="settings-mic-hint" role="status" className="alert alert-warning alert-soft mt-1 px-3 py-2 text-xs">
-              {MIC_PERMISSION_HINT}
+            <legend id="device-title" className="fieldset-legend text-base font-semibold">
+              อุปกรณ์และระบบ
+            </legend>
+            <p id="device-subtitle" className="settings-card-subtitle">
+              ไมโครโฟน การอัด และการเริ่มต้นพร้อม Windows
+            </p>
+            <label className={FIELD_LABEL} htmlFor="settings-mic">ไมโครโฟน</label>
+            <select
+              id="settings-mic"
+              className={FIELD_SELECT}
+              value={form.micDeviceId}
+              onChange={(event) => update("micDeviceId", event.target.value)}
+              aria-describedby={micList?.permission === "denied" ? "settings-mic-hint" : undefined}
+            >
+              <option value="">ค่าเริ่มต้นของระบบ</option>
+              {micOptions(micList?.devices ?? null, form.micDeviceId).map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+            {micList?.permission === "denied" && (
+              <div id="settings-mic-hint" role="status" className="alert alert-warning alert-soft mt-1 px-3 py-2 text-xs">
+                {MIC_PERMISSION_HINT}
+              </div>
+            )}
+            <label className={FIELD_LABEL} htmlFor="settings-duration">
+              ระยะเวลาอัดสูงสุด <span className="badge badge-sm accent-pill ml-1 tabular-nums">{form.maxDurationSec} วินาที</span>
+            </label>
+            <input
+              id="settings-duration"
+              className="range range-primary range-sm"
+              type="range"
+              min={10}
+              max={600}
+              step={10}
+              value={form.maxDurationSec}
+              aria-valuetext={`${form.maxDurationSec} วินาที`}
+              onChange={(event) => update("maxDurationSec", Number(event.target.value))}
+            />
+            <div className="flex justify-between px-1 text-xs text-secondary">
+              <span>10 วินาที</span>
+              <span>600 วินาที</span>
             </div>
-          )}
-          <label className={FIELD_LABEL} htmlFor="settings-duration">
-            ระยะเวลาอัดสูงสุด <span className="badge badge-soft badge-sm ml-1">{form.maxDurationSec} วินาที</span>
-          </label>
-          <input
-            id="settings-duration"
-            className="range range-primary range-sm"
-            type="range"
-            min={10}
-            max={600}
-            step={10}
-            value={form.maxDurationSec}
-            aria-valuetext={`${form.maxDurationSec} วินาที`}
-            onChange={(event) => update("maxDurationSec", Number(event.target.value))}
-          />
-          <div className="flex justify-between px-1 text-xs text-secondary">
-            <span>10 วินาที</span>
-            <span>600 วินาที</span>
-          </div>
-          <Toggle
-            label="เล่นเสียงเมื่อเริ่ม/หยุดอัด"
-            checked={form.playSound}
-            onChange={(value) => update("playSound", value)}
-          />
-          <Toggle
-            label="เปิดแอปอัตโนมัติเมื่อเปิดเครื่อง"
-            checked={form.launchAtStartup}
-            onChange={(value) => update("launchAtStartup", value)}
-          />
-          <Toggle
-            label="บันทึกประวัติการถอดเสียง"
-            hint="ข้อความถูกเข้ารหัสเก็บในเครื่องนี้ ปิดแล้วจะไม่เก็บข้อความใหม่ ประวัติเดิมล้างได้ที่หน้าประวัติ"
-            checked={form.saveHistory}
-            onChange={(value) => update("saveHistory", value)}
-          />
-        </fieldset>
+            <Toggle
+              label="เล่นเสียงเมื่อเริ่ม/หยุดอัด"
+              checked={form.playSound}
+              onChange={(value) => update("playSound", value)}
+            />
+            <Toggle
+              label="เปิดแอปอัตโนมัติเมื่อเปิดเครื่อง"
+              checked={form.launchAtStartup}
+              onChange={(value) => update("launchAtStartup", value)}
+            />
+            <Toggle
+              label="บันทึกประวัติการถอดเสียง"
+              hint="ข้อความถูกเข้ารหัสเก็บในเครื่องนี้ ปิดแล้วจะไม่เก็บข้อความใหม่ ประวัติเดิมล้างได้ที่หน้าประวัติ"
+              checked={form.saveHistory}
+              onChange={(value) => update("saveHistory", value)}
+            />
+          </fieldset>
+
+          <UpdatePanel />
         </div>
       </div>
-
-      <UpdatePanel />
 
       {/* Sticky so the save action stays in reach while scrolling the long form.
           The negative bottom offset and margin cancel #content's py-5 / lg:py-8,
           so the bar sits flush with the window edge (no form content shows
           underneath) and has the same py-3 height at every window size. */}
-      <div className="settings-save-bar sticky -bottom-5 z-10 -mb-5 mt-4 flex items-center justify-end border-t border-base-300 bg-base-200 py-3 lg:-bottom-8 lg:-mb-8">
+      <div className="settings-save-bar sticky -bottom-5 z-10 -mb-5 mt-4 flex items-center justify-end gap-4 border-t border-base-300 bg-base-200 py-3 lg:-bottom-8 lg:-mb-8">
+        {dirty && !saving && (
+          <p role="status" className="text-xs text-secondary">มีการเปลี่ยนแปลงที่ยังไม่บันทึก</p>
+        )}
         <button
           type="button"
           className={`${BTN_PRIMARY} px-5`}
           disabled={saving}
           onClick={() => void save()}
         >
-          {saving && <span className="loading loading-spinner loading-xs" aria-hidden="true" />}
+          {saving ? (
+            <span className="loading loading-spinner loading-xs" aria-hidden="true" />
+          ) : (
+            <Icon svg={icons.check} />
+          )}
           {saving ? "กำลังบันทึก…" : "บันทึกการตั้งค่า"}
         </button>
       </div>
       <StatusToast text={message.text} kind={message.kind} raised />
+      {editingShortcut && hotkeys && (
+        <HotkeyModal
+          modeName={editingShortcut.name}
+          currentHotkey={hotkeys[editingShortcut.key]}
+          onClose={() => setEditingShortcut(null)}
+          onSave={(hotkey) => saveShortcut(editingShortcut.key, hotkey)}
+        />
+      )}
     </div>
+  );
+}
+
+/** True when the form differs from the last saved values (a typed API key counts). */
+export function isSettingsDirty(form: SettingsForm | null, saved: SettingsForm | null): boolean {
+  if (!form || !saved) return false;
+  if (form.apiKey.trim()) return true;
+  return (Object.keys(form) as (keyof SettingsForm)[]).some(
+    (key) => key !== "apiKey" && form[key] !== saved[key],
   );
 }
 
