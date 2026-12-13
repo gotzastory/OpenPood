@@ -28,11 +28,22 @@ function num(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
+function sanitizeApiKey(raw: string): string {
+  // Copy-paste often leaves whitespace / invisible controls that OpenRouter rejects as 401.
+  return raw.replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, '');
+}
+
 /** null when the provider is not OpenRouter (nothing to show). */
 export async function getOpenRouterUsage(settings: AppSettings): Promise<UsageResult | null> {
   if (!isOpenRouterProvider(settings)) return null;
-  if (!settings.apiKey) return { ok: false, error: 'ยังไม่ได้ตั้งค่า API key ในหน้า Settings' };
-  const init = { headers: { Authorization: `Bearer ${settings.apiKey}` } };
+  const apiKey = sanitizeApiKey(settings.apiKey);
+  if (!apiKey) return { ok: false, error: 'ยังไม่ได้ตั้งค่า API key ในหน้า Settings' };
+  const init = {
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      Accept: 'application/json',
+    },
+  };
   const label = 'OpenRouter usage API';
   // /credits may require a management key; the account balance is optional.
   const [key, credits] = await Promise.allSettled([
@@ -40,7 +51,11 @@ export async function getOpenRouterUsage(settings: AppSettings): Promise<UsageRe
     providerJson(`${OPENROUTER_API_BASE}/credits`, init, label, RUNTIME.chatTimeoutMs),
   ]);
   if (key.status === 'rejected') {
-    return { ok: false, error: key.reason instanceof ProviderRequestError ? key.reason.message : 'โหลด usage ไม่สำเร็จ' };
+    const rawError = key.reason instanceof ProviderRequestError ? key.reason.message : 'โหลด usage ไม่สำเร็จ';
+    const error = rawError.includes('(401)')
+      ? 'API key ไม่ถูกต้องหรือหมดอายุ — วาง key ใหม่ใน Settings แล้วบันทึก'
+      : rawError;
+    return { ok: false, error };
   }
   const data = (key.value as { data?: Record<string, unknown> } | null)?.data;
   const total = num(data?.usage);

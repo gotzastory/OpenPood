@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { providerJson } from './providerRequest';
+import { extractProviderErrorDetail, providerJson, providerJsonWithLimit } from './providerRequest';
 import { transcribeAudio } from './transcribe';
 import { chatComplete } from './llm';
 import { polishText } from './polish';
@@ -80,5 +80,43 @@ describe('provider deadlines and safe errors', () => {
   });
   it('does not fall back to raw text after cancellation of polish', async () => {
     await expect(polishText('raw', settings, 'general', AbortSignal.abort())).rejects.toThrow();
+  });
+  it('supports larger response limits via providerJsonWithLimit while keeping default 1 MB cap', async () => {
+    const bigPayload = JSON.stringify({ data: 'a'.repeat(RUNTIME.maxResponseBytes + 1024) });
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response(bigPayload)));
+    await expect(providerJson('https://provider.test', {}, 'Catalog', 1000)).rejects.toThrow('ใหญ่เกิน');
+    const parsed = await providerJsonWithLimit('https://provider.test', {}, 'Catalog', 1000, undefined, 4 * 1024 * 1024) as { data: string };
+    expect(parsed.data.length).toBe(RUNTIME.maxResponseBytes + 1024);
+  });
+  it('extracts OpenRouter nested error.metadata.raw and ElevenLabs detail.message', async () => {
+    const openRouterBody = Buffer.from(JSON.stringify({
+      error: {
+        message: 'Provider returned error',
+        code: 400,
+        metadata: { raw: JSON.stringify({ error: { message: 'Unsupported audio codec' } }) },
+      },
+    }));
+    expect(extractProviderErrorDetail(openRouterBody)).toBe('Provider returned error (Unsupported audio codec)');
+
+    const elevenBody = Buffer.from(JSON.stringify({ detail: { message: 'Invalid model_id' } }));
+    expect(extractProviderErrorDetail(elevenBody)).toBe('Invalid model_id');
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(openRouterBody, { status: 400 })));
+    await expect(providerJson('https://provider.test', {}, 'STT', 1000))
+      .rejects.toThrow('STT error (400): Provider returned error (Unsupported audio codec)');
+  });
+  it('rejects HTML error pages, strips control chars, and truncates long error details to 220 chars', async () => {
+    expect(extractProviderErrorDetail(Buffer.from('<!DOCTYPE html><html><body>502 Bad Gateway</body></html>'))).toBeNull();
+    expect(extractProviderErrorDetail(Buffer.from(JSON.stringify({ message: '<html>502</html>' })))).toBeNull();
+    expect(extractProviderErrorDetail(Buffer.from(JSON.stringify({ message: 'bad\u0000\u0007\ninput' })))).toBe('bad input');
+
+    const longDetail = extractProviderErrorDetail(Buffer.from(JSON.stringify({ error: { message: 'x'.repeat(400) } })));
+    expect(longDetail).not.toBeNull();
+    expect(longDetail!.endsWith('…')).toBe(true);
+    expect([...longDetail!].length).toBe(221);
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<!DOCTYPE html><html>502 Bad Gateway</html>', { status: 502 })));
+    await expect(providerJson('https://provider.test', {}, 'STT', 1000))
+      .rejects.toThrow('STT error (502): ผู้ให้บริการขัดข้อง ลองใหม่อีกครั้ง');
   });
 });

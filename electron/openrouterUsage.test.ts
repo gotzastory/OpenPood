@@ -28,11 +28,28 @@ describe('getOpenRouterUsage', () => {
     const result = await getOpenRouterUsage(settings);
     expect(result).toMatchObject({ ok: true, usage: { total: 3, keyLimitRemaining: 2, balance: null } });
   });
-  it('reports a safe error when the key is rejected', async () => {
+  it('reports a safe Thai 401 message when the key is rejected', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ error: 'test-key' }, 401)));
     const result = await getOpenRouterUsage(settings);
-    expect(result?.ok).toBe(false);
+    expect(result).toEqual({
+      ok: false,
+      error: 'API key ไม่ถูกต้องหรือหมดอายุ — วาง key ใหม่ใน Settings แล้วบันทึก',
+    });
     expect(JSON.stringify(result)).not.toContain('test-key');
+  });
+  it('strips whitespace and control characters from apiKey before sending Authorization header', async () => {
+    const fetchMock = vi.fn((url: string) => Promise.resolve(url.endsWith('/key')
+      ? json({ data: { usage: 1, limit_remaining: 9 } })
+      : json({}, 403)));
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await getOpenRouterUsage({ ...settings, apiKey: '  sk-or-v1-clean\r\n\t\u0000 ' });
+    expect(result).toMatchObject({ ok: true, usage: { total: 1, keyLimitRemaining: 9 } });
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${OPENROUTER_API_BASE}/key`,
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer sk-or-v1-clean' }),
+      }),
+    );
   });
   it('skips non-OpenRouter providers without a request', async () => {
     const fetchMock = vi.fn();
