@@ -169,13 +169,34 @@ export async function fetchOpenRouterCatalog(signal?: AbortSignal): Promise<Open
     ),
   ]);
 
+  const cached = getCachedOpenRouterCatalog();
   let catalog: OpenRouterCatalog | null = null;
   if (sttRes.status === 'fulfilled' && allRes.status === 'fulfilled') {
     catalog = parseOpenRouterCatalog(sttRes.value, allRes.value);
   } else if (sttRes.status === 'fulfilled') {
-    catalog = parseOpenRouterCatalog(sttRes.value, null);
+    const fresh = parseOpenRouterCatalog(sttRes.value, null);
+    const sttIds = new Set(fresh.sttModels.map((item) => item.id.toLowerCase()));
+    catalog = {
+      ...fresh,
+      multimodalAudioModels: (cached?.multimodalAudioModels ?? []).filter(
+        (item) => !sttIds.has(item.id.toLowerCase()),
+      ),
+      chatModels: cached?.chatModels ?? [],
+    };
   } else if (allRes.status === 'fulfilled') {
-    catalog = parseOpenRouterCatalog(null, allRes.value);
+    const fresh = parseOpenRouterCatalog(null, allRes.value);
+    const sttModels = cached?.sttModels ?? [];
+    const sttIds = new Set(sttModels.map((item) => item.id.toLowerCase()));
+    catalog = {
+      sttModels,
+      multimodalAudioModels: fresh.multimodalAudioModels.filter(
+        (item) => !sttIds.has(item.id.toLowerCase()),
+      ),
+      chatModels: fresh.chatModels,
+      ...(cached?.sttPromptSupport && Object.keys(cached.sttPromptSupport).length > 0
+        ? { sttPromptSupport: cached.sttPromptSupport }
+        : {}),
+    };
   }
 
   if (catalog) {
@@ -184,7 +205,6 @@ export async function fetchOpenRouterCatalog(signal?: AbortSignal): Promise<Open
     return withTimestamp;
   }
 
-  const cached = getCachedOpenRouterCatalog();
   if (cached) {
     return { ...cached, cached: true };
   }

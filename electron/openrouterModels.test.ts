@@ -5,6 +5,7 @@ import {
   fetchOpenRouterCatalog,
   getCachedOpenRouterCatalog,
   parseOpenRouterCatalog,
+  setCachedOpenRouterCatalog,
   testCloudConnection,
 } from './openrouterModels';
 import { OPENROUTER_API_BASE } from './openrouterUsage';
@@ -186,6 +187,102 @@ describe('parseOpenRouterCatalog and fetchOpenRouterCatalog', () => {
     const catalog = await fetchOpenRouterCatalog();
     expect(catalog.sttModels).toEqual([{ id: 'microsoft/mai-transcribe-2.5', name: 'MAI 2.5' }]);
     expect(catalog.chatModels).toEqual([]);
+  });
+
+  it('preserves cached multimodal/chat entries when /models fails but transcription endpoint succeeds', async () => {
+    setCachedOpenRouterCatalog({
+      sttModels: [{ id: 'old/stt-1', name: 'Old STT' }],
+      multimodalAudioModels: [
+        { id: 'xiaomi/mimo-v2.6-flash', name: 'MiMo v2.6 Flash' },
+        { id: 'microsoft/mai-transcribe-2.5', name: 'Duplicate STT' },
+      ],
+      chatModels: [
+        { id: 'xiaomi/mimo-v2.6-flash', name: 'MiMo v2.6 Flash' },
+        { id: 'deepseek/deepseek-v3.2', name: 'DeepSeek V3.2' },
+      ],
+      sttPromptSupport: { 'old/stt-1': true },
+      fetchedAt: 1000,
+    });
+
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.includes('output_modalities=transcription')) {
+        return Promise.resolve(json({
+          data: [
+            {
+              id: 'microsoft/mai-transcribe-2.5',
+              name: 'MAI 2.5',
+              supported_parameters: ['language'],
+            },
+          ],
+        }));
+      }
+      return Promise.resolve(json({ error: { message: 'temporary error' } }, 503));
+    }));
+
+    const catalog = await fetchOpenRouterCatalog();
+    expect(catalog.cached).toBeUndefined();
+    expect(catalog.sttModels).toEqual([{ id: 'microsoft/mai-transcribe-2.5', name: 'MAI 2.5' }]);
+    expect(catalog.sttPromptSupport).toEqual({ 'microsoft/mai-transcribe-2.5': false });
+    expect(catalog.multimodalAudioModels).toEqual([
+      { id: 'xiaomi/mimo-v2.6-flash', name: 'MiMo v2.6 Flash' },
+    ]);
+    expect(catalog.chatModels).toEqual([
+      { id: 'xiaomi/mimo-v2.6-flash', name: 'MiMo v2.6 Flash' },
+      { id: 'deepseek/deepseek-v3.2', name: 'DeepSeek V3.2' },
+    ]);
+    expect(getCachedOpenRouterCatalog()?.chatModels).toEqual(catalog.chatModels);
+  });
+
+  it('preserves cached STT entries and prompt metadata when transcription endpoint fails but /models succeeds', async () => {
+    setCachedOpenRouterCatalog({
+      sttModels: [{ id: 'microsoft/mai-transcribe-2.5', name: 'MAI 2.5' }],
+      multimodalAudioModels: [{ id: 'old/audio-1', name: 'Old Audio' }],
+      chatModels: [{ id: 'old/chat-1', name: 'Old Chat' }],
+      sttPromptSupport: { 'microsoft/mai-transcribe-2.5': false },
+      fetchedAt: 1000,
+    });
+
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.includes('output_modalities=transcription')) {
+        return Promise.resolve(json({ error: { message: 'stt endpoint down' } }, 503));
+      }
+      return Promise.resolve(json({
+        data: [
+          {
+            id: 'microsoft/mai-transcribe-2.5',
+            name: 'MAI 2.5',
+            architecture: { input_modalities: ['audio'], output_modalities: ['text'] },
+          },
+          {
+            id: 'thinkingmachines/inkling',
+            name: 'Inkling',
+            architecture: { input_modalities: ['text', 'audio'], output_modalities: ['text'] },
+          },
+          {
+            id: 'deepseek/deepseek-v3.2',
+            name: 'DeepSeek V3.2',
+            architecture: { input_modalities: ['text'], output_modalities: ['text'] },
+          },
+        ],
+      }));
+    }));
+
+    const catalog = await fetchOpenRouterCatalog();
+    expect(catalog.cached).toBeUndefined();
+    expect(catalog.sttModels).toEqual([{ id: 'microsoft/mai-transcribe-2.5', name: 'MAI 2.5' }]);
+    expect(catalog.sttPromptSupport).toEqual({ 'microsoft/mai-transcribe-2.5': false });
+    expect(catalog.multimodalAudioModels).toEqual([
+      { id: 'thinkingmachines/inkling', name: 'Inkling' },
+    ]);
+    expect(catalog.chatModels.map((item) => item.id)).toEqual([
+      'microsoft/mai-transcribe-2.5',
+      'thinkingmachines/inkling',
+      'deepseek/deepseek-v3.2',
+    ]);
+    expect(getCachedOpenRouterCatalog()?.sttModels).toEqual(catalog.sttModels);
+    expect(getCachedOpenRouterCatalog()?.sttPromptSupport).toEqual({
+      'microsoft/mai-transcribe-2.5': false,
+    });
   });
 });
 
