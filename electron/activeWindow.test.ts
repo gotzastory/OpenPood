@@ -1,60 +1,222 @@
 import { describe, expect, it } from 'vitest';
-import { categoryForProcess, profileForProcess, sanitizeAppProfiles } from './activeWindow';
+import {
+  defaultAppProfiles,
+  deleteProfileFromList,
+  inferCategory,
+  migrateAppProfiles,
+  normalizeProcessName,
+  profileForProcess,
+  resolveAppContext,
+  sanitizeAppProfiles,
+  upsertProfileInList,
+  type AppProfile,
+} from './activeWindow';
+import { polishSystemPrompt } from './polish';
 
-describe('categoryForProcess', () => {
+describe('normalizeProcessName', () => {
+  it('strips paths, whitespace, case, and .exe suffix', () => {
+    expect(normalizeProcessName('C:\\Program Files\\VS Code\\Code.EXE')).toBe('code');
+    expect(normalizeProcessName('  LINE.exe ')).toBe('line');
+    expect(normalizeProcessName('cursor.exe')).toBe('cursor');
+    expect(normalizeProcessName('   ')).toBe('');
+  });
+});
+
+describe('inferCategory', () => {
   it.each([
     ['outlook', 'email'],
-    ['OUTLOOK', 'email'],
+    ['OUTLOOK.EXE', 'email'],
+    ['olk', 'email'],
     ['slack', 'chat'],
     ['line', 'chat'],
     ['Code', 'code'],
+    ['cursor.exe', 'code'],
+    ['windsurf', 'code'],
+    ['wt', 'code'],
+    ['pwsh', 'code'],
     ['devenv', 'code'],
-    ['notepad++', 'code'],
-    ['chrome', 'browser'],
-    ['msedge', 'browser'],
-    ['notepad', 'general'],
+    ['winword', 'docs'],
+    ['notion', 'docs'],
+    ['obsidian', 'docs'],
+    ['notepad', 'docs'],
+    ['notepad++', 'docs'],
+    ['chrome', 'general'],
     ['', 'general'],
   ])('%j -> %s', (processName, expected) => {
-    expect(categoryForProcess(processName)).toBe(expected);
+    expect(inferCategory(processName)).toBe(expected);
+  });
+});
+
+describe('defaultAppProfiles', () => {
+  it('pre-seeds all 9 default profiles', () => {
+    const defaults = defaultAppProfiles();
+    expect(defaults).toHaveLength(9);
+    expect(defaults.map((p) => p.processName)).toEqual([
+      'outlook',
+      'olk',
+      'line',
+      'discord',
+      'slack',
+      'code',
+      'windowsterminal',
+      'winword',
+      'notion',
+    ]);
+    expect(defaults.find((p) => p.processName === 'windowsterminal')?.polishEnabled).toBe(false);
   });
 });
 
 describe('sanitizeAppProfiles', () => {
-  it('normalizes names, trims tone and drops bad or duplicate entries', () => {
+  it('normalizes v2 names, falls back invalid enum values, and drops bad or duplicate entries', () => {
     expect(sanitizeAppProfiles([
-      { process: ' Outlook.EXE ', polish: true, tone: '  สุภาพ  ' },
-      { process: 'outlook', polish: false, tone: '' },
-      { process: '', polish: true, tone: '' },
-      { process: 'x'.repeat(65), polish: true, tone: '' },
-      { process: 'slack', polish: 'yes', tone: '' },
+      { processName: ' Cursor.EXE ', displayName: ' Cursor ', category: 'code', polishEnabled: false, tone: 'concise' },
+      { processName: 'cursor', displayName: 'Duplicate', category: 'general', polishEnabled: true, tone: 'default' },
+      { processName: '', displayName: 'Empty', category: 'general', polishEnabled: true, tone: 'default' },
+      { processName: 'x'.repeat(65), displayName: 'TooLong', category: 'general', polishEnabled: true, tone: 'default' },
       null,
-      { process: 'line', polish: false, tone: 'ก'.repeat(600) },
+      { processName: 'obsidian.exe', displayName: '', category: 'invalid', polishEnabled: true, tone: 'weird' },
     ])).toEqual([
-      { process: 'outlook', polish: true, tone: 'สุภาพ' },
-      { process: 'line', polish: false, tone: 'ก'.repeat(500) },
+      { processName: 'cursor', displayName: 'Cursor', category: 'code', polishEnabled: false, tone: 'concise' },
+      { processName: 'obsidian', displayName: 'obsidian', category: 'docs', polishEnabled: true, tone: 'default' },
     ]);
   });
 
-  it('rejects non-arrays and caps the list length', () => {
+  it('rejects non-arrays and caps the list length at 50', () => {
     expect(sanitizeAppProfiles('outlook')).toEqual([]);
-    const many = Array.from({ length: 60 }, (_, i) => ({ process: `app${i}`, polish: true, tone: '' }));
+    const many = Array.from({ length: 60 }, (_, i) => ({
+      processName: `app${i}`,
+      displayName: `App ${i}`,
+      category: 'general',
+      polishEnabled: true,
+      tone: 'default',
+    }));
     expect(sanitizeAppProfiles(many)).toHaveLength(50);
   });
 });
 
-describe('profileForProcess', () => {
-  const profiles = [
-    { process: 'outlook', polish: true, tone: 'formal' },
-    { process: 'out', polish: false, tone: '' },
-  ];
-
-  it('matches by case-insensitive substring and takes the first match', () => {
-    expect(profileForProcess(profiles, 'OUTLOOK')?.tone).toBe('formal');
-    expect(profileForProcess(profiles, 'outer')?.polish).toBe(false);
+describe('migrateAppProfiles (v1 -> v2)', () => {
+  it('seeds 9 default profiles when storage is missing', () => {
+    const result = migrateAppProfiles(undefined);
+    expect(result.migrated).toBe(true);
+    expect(result.profiles).toHaveLength(9);
   });
 
-  it('returns undefined for no match or an unknown target', () => {
-    expect(profileForProcess(profiles, 'slack')).toBeUndefined();
-    expect(profileForProcess(profiles, '')).toBeUndefined();
+  it('migrates legacy v1 entries and merges defaults without overwriting user profiles', () => {
+    const legacy = [
+      { process: 'Outlook.EXE', polish: false, tone: 'สุภาพ ทางการ' },
+      { process: 'mycustomapp', polish: true, tone: 'กระชับ' },
+      { process: 'line', polish: true, tone: 'casual' },
+    ];
+    const result = migrateAppProfiles(legacy);
+    expect(result.migrated).toBe(true);
+    // User's customized outlook profile must stay polishEnabled=false (not overwritten by default)
+    expect(result.profiles.find((p) => p.processName === 'outlook')).toEqual({
+      processName: 'outlook',
+      displayName: 'Outlook',
+      category: 'email',
+      polishEnabled: false,
+      tone: 'formal',
+    });
+    expect(result.profiles.find((p) => p.processName === 'mycustomapp')).toEqual({
+      processName: 'mycustomapp',
+      displayName: 'mycustomapp',
+      category: 'general',
+      polishEnabled: true,
+      tone: 'concise',
+    });
+    // Remaining defaults are merged in
+    expect(result.profiles.some((p) => p.processName === 'code')).toBe(true);
+    expect(result.profiles.some((p) => p.processName === 'notion')).toBe(true);
+  });
+
+  it('does not re-migrate an already v2 list (even if user deleted some defaults)', () => {
+    const v2: AppProfile[] = [
+      { processName: 'cursor', displayName: 'Cursor', category: 'code', polishEnabled: true, tone: 'concise' },
+    ];
+    const result = migrateAppProfiles(v2);
+    expect(result.migrated).toBe(false);
+    expect(result.profiles).toEqual(v2);
+  });
+});
+
+describe('upsertProfileInList & deleteProfileFromList', () => {
+  it('adds, updates in place, normalizes .exe, rejects blank names, and deletes', () => {
+    const initial = defaultAppProfiles();
+    const added = upsertProfileInList(initial, {
+      processName: 'Cursor.exe',
+      displayName: 'Cursor',
+      category: 'code',
+      polishEnabled: false,
+      tone: 'concise',
+    });
+    expect(added).toHaveLength(10);
+    expect(added[9].processName).toBe('cursor');
+
+    const updated = upsertProfileInList(added, {
+      processName: 'CURSOR',
+      displayName: 'Cursor IDE',
+      category: 'code',
+      polishEnabled: true,
+      tone: 'default',
+    });
+    expect(updated).toHaveLength(10);
+    expect(updated[9]).toEqual({
+      processName: 'cursor',
+      displayName: 'Cursor IDE',
+      category: 'code',
+      polishEnabled: true,
+      tone: 'default',
+    });
+
+    expect(() => upsertProfileInList(updated, { processName: '   ' })).toThrow();
+
+    const deleted = deleteProfileFromList(updated, 'Cursor.EXE');
+    expect(deleted).toHaveLength(9);
+    expect(deleted.some((p) => p.processName === 'cursor')).toBe(false);
+  });
+});
+
+describe('profileForProcess & resolveAppContext', () => {
+  const profiles: AppProfile[] = [
+    { processName: 'outlook', displayName: 'Outlook', category: 'email', polishEnabled: true, tone: 'formal' },
+    { processName: 'windowsterminal', displayName: 'Windows Terminal', category: 'code', polishEnabled: false, tone: 'concise' },
+  ];
+
+  it('matches exact normalized process name and skips polish when polishEnabled is false', () => {
+    expect(profileForProcess(profiles, 'OUTLOOK.exe')?.tone).toBe('formal');
+    expect(resolveAppContext(profiles, 'windowsterminal.exe', true)).toEqual({
+      category: 'code',
+      polishEnabled: false,
+      tone: 'concise',
+    });
+  });
+
+  it('falls back to inferred category and global polish setting when unmatched', () => {
+    expect(resolveAppContext(profiles, 'cursor.exe', true)).toEqual({
+      category: 'code',
+      polishEnabled: true,
+      tone: 'default',
+    });
+    expect(resolveAppContext(profiles, 'unknown-app', false)).toEqual({
+      category: 'general',
+      polishEnabled: false,
+      tone: 'default',
+    });
+  });
+});
+
+describe('polishSystemPrompt', () => {
+  it('reflects AppCategory and PolishTone in the system prompt', () => {
+    const emailFormal = polishSystemPrompt('email', 'formal');
+    expect(emailFormal).toContain('อีเมล');
+    expect(emailFormal).toContain('เป็นทางการ');
+
+    const codeConcise = polishSystemPrompt('code', 'concise');
+    expect(codeConcise).toContain('โค้ด');
+    expect(codeConcise).toContain('กระชับ');
+
+    const docsCasual = polishSystemPrompt('docs', 'casual');
+    expect(docsCasual).toContain('เอกสาร');
+    expect(docsCasual).toContain('เป็นกันเอง');
   });
 });

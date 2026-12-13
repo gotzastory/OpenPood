@@ -92,6 +92,10 @@ const api = {
   listAppProfiles: (): Promise<AppProfile[]> => ipcRenderer.invoke('appProfiles:list'),
   setAppProfiles: (profiles: AppProfile[]): Promise<AppProfile[]> =>
     ipcRenderer.invoke('appProfiles:set', profiles),
+  upsertAppProfile: (profile: AppProfile): Promise<AppProfile[]> =>
+    ipcRenderer.invoke('appProfiles:upsert', profile),
+  deleteAppProfile: (processName: string): Promise<AppProfile[]> =>
+    ipcRenderer.invoke('appProfiles:delete', processName),
   windowControls: {
     minimize: (): Promise<void> => ipcRenderer.invoke('window:minimize'),
     toggleMaximize: (): Promise<void> => ipcRenderer.invoke('window:toggle-maximize'),

@@ -117,7 +117,7 @@ vi.mock('./transcribe', () => ({ transcribeAudio: mocks.transcribe, normalizeTha
 vi.mock('./winHost', () => ({ getForegroundWindow: mocks.foreground, warmWinHost: vi.fn(), disposeWinHost: vi.fn() }));
 vi.mock('./pasteText', () => ({ pasteAtCursor: mocks.paste }));
 vi.mock('./history', () => ({ addHistoryEntry: mocks.addHistory, listHistory: () => [], clearHistory: vi.fn(), historyStats: () => ({}), flushHistory: vi.fn().mockResolvedValue(undefined), warmHistory: vi.fn() }));
-vi.mock('./appProfiles', () => ({ listAppProfiles: () => [], setAppProfiles: vi.fn() }));
+vi.mock('./appProfiles', () => ({ listAppProfiles: () => [], setAppProfiles: vi.fn(), upsertAppProfile: vi.fn(), deleteAppProfile: vi.fn() }));
 vi.mock('./dictionary', () => ({ dictionaryPrompt: () => '', applyCorrections: (text: string) => text,
   listDictionaryWords: () => [], setDictionaryWords: vi.fn(), listCorrections: () => [], setCorrections: vi.fn() }));
 

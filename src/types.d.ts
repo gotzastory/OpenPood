@@ -71,12 +71,16 @@ export interface CorrectionRule {
   to: string;
 }
 
-/** Per-app override; `process` is a lowercase substring of the process name. */
+export type AppCategory = "email" | "chat" | "code" | "docs" | "general";
+
+export type PolishTone = "default" | "formal" | "casual" | "concise";
+
 export interface AppProfile {
-  process: string;
-  polish: boolean;
-  /** Empty keeps the built-in tone hint for the app's category. */
-  tone: string;
+  processName: string;
+  displayName: string;
+  category: AppCategory;
+  polishEnabled: boolean;
+  tone: PolishTone;
 }
 
 export type WindowEditAction = "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll";
@@ -125,6 +129,8 @@ interface TypelessApi {
   setCorrections(rules: CorrectionRule[]): Promise<CorrectionRule[]>;
   listAppProfiles(): Promise<AppProfile[]>;
   setAppProfiles(profiles: AppProfile[]): Promise<AppProfile[]>;
+  upsertAppProfile(profile: AppProfile): Promise<AppProfile[]>;
+  deleteAppProfile(processName: string): Promise<AppProfile[]>;
   windowControls: WindowControlsApi;
 }
 

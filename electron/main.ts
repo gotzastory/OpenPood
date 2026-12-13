@@ -27,8 +27,8 @@ import { isElevenLabsProvider, ELEVENLABS_STT_ONLY_MESSAGE } from '../src/lib/el
 import { polishText } from './polish';
 import { stripFillers } from './stripFillers';
 import { translateText } from './translate';
-import { categoryForProcess, profileForProcess } from './activeWindow';
-import { listAppProfiles, setAppProfiles } from './appProfiles';
+import { resolveAppContext } from './activeWindow';
+import { deleteAppProfile, listAppProfiles, setAppProfiles, upsertAppProfile } from './appProfiles';
 import {
   disposeWinHost,
   getForegroundWindow,
@@ -557,9 +557,11 @@ app.whenReady().then(() => {
         } else {
           // A matching app profile overrides the global polish switch both ways.
           const processName = target?.processName ?? '';
-          const profile = profileForProcess(listAppProfiles(), processName);
-          if ((profile ? profile.polish : settings.aiPolishEnabled) && !isElevenLabsProvider(settings)) {
-            text = await measureStage('polish', () => polishText(text, settings, categoryForProcess(processName), controller.signal, profile?.tone));
+          const appContext = resolveAppContext(listAppProfiles(), processName, settings.aiPolishEnabled);
+          if (appContext.polishEnabled && !isElevenLabsProvider(settings)) {
+            text = await measureStage('polish', () =>
+              polishText(text, settings, appContext.category, controller.signal, appContext.tone),
+            );
           }
           // After polish: AI cleanup used to run after corrections and could
           // undo exact replacements the user configured (e.g. "บอก" → "or").
@@ -662,6 +664,14 @@ app.whenReady().then(() => {
   ipcMain.handle('appProfiles:set', (event, profiles: unknown) => {
     requireRenderer(event, 'main');
     return setAppProfiles(profiles);
+  });
+  ipcMain.handle('appProfiles:upsert', (event, profile: unknown) => {
+    requireRenderer(event, 'main');
+    return upsertAppProfile(profile);
+  });
+  ipcMain.handle('appProfiles:delete', (event, processName: unknown) => {
+    requireRenderer(event, 'main');
+    return deleteAppProfile(processName);
   });
 
   ipcMain.handle('window:minimize', (event) => {
