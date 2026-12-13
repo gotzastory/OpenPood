@@ -344,6 +344,25 @@
   outline: none;
 }
 
+/* Custom model combobox: single Brand Blue focus ring on the outer box, none on the inner input. */
+.dashboard-shell .model-combobox-field > input {
+  min-width: 0;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+}
+.dashboard-shell .model-combobox-field > input:focus,
+.dashboard-shell .model-combobox-field > input:focus-visible {
+  border: 0;
+  outline: none;
+  box-shadow: none;
+}
+.dashboard-shell .model-combobox-field:focus-within {
+  border-color: var(--color-primary);
+  outline: 2px solid color-mix(in oklab, var(--color-primary) 28%, transparent);
+  outline-offset: 0;
+}
+
 @layer components {
   .dashboard-shell .menu > li > button {
     width: 100%;

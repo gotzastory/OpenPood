@@ -1,14 +1,20 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { UpdatePanel } from "../components/UpdatePanel";
 import { HotkeyBadges, HotkeyModal } from "../components/HotkeyModal";
+import { ModelCombobox } from "../components/ModelCombobox";
 import { MIC_PERMISSION_HINT, micOptions, useMicDevices } from "../lib/micDevices";
-import type { AppSettings } from "../types";
-import { ELEVENLABS_API_BASE, ELEVENLABS_STT_ONLY_MESSAGE, isElevenLabsProvider } from "../lib/elevenlabs";
+import type { AppSettings, CloudTestResult, OpenRouterCatalog } from "../types";
+import { ELEVENLABS_STT_ONLY_MESSAGE, isElevenLabsProvider } from "../lib/elevenlabs";
 import {
   GEMINI_MODELS,
   ELEVENLABS_MODELS,
   OPENAI_MODELS,
+  OPENROUTER_CHAT_MODELS,
   OPENROUTER_MODELS,
+  OPENROUTER_MULTIMODAL_AUDIO_MODELS,
+  PROVIDER_DEFAULTS,
+  isOpenRouterMultimodalAudioModel,
+  mergeModelOptions,
   type TranscriptionModel,
 } from "../lib/transcriptionModels";
 import { StatusToast } from "../components/StatusToast";
@@ -44,24 +50,20 @@ const PROVIDER_PRESETS: Record<
   { baseUrl: string; models: TranscriptionModel[]; chatModel: string }
 > = {
   openai: {
-    baseUrl: "https://api.openai.com/v1",
+    ...PROVIDER_DEFAULTS.openai,
     models: OPENAI_MODELS,
-    chatModel: "gpt-4o-mini",
   },
   openrouter: {
-    baseUrl: "https://openrouter.ai/api/v1",
+    ...PROVIDER_DEFAULTS.openrouter,
     models: OPENROUTER_MODELS,
-    chatModel: "google/gemini-3.5-flash-lite",
   },
   gemini: {
-    baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+    ...PROVIDER_DEFAULTS.gemini,
     models: GEMINI_MODELS,
-    chatModel: "gemini-3.5-flash-lite",
   },
   elevenlabs: {
-    baseUrl: ELEVENLABS_API_BASE,
+    ...PROVIDER_DEFAULTS.elevenlabs,
     models: ELEVENLABS_MODELS,
-    chatModel: "",
   },
 };
 
@@ -127,6 +129,11 @@ export function SettingsPage() {
     text: string;
     kind: "idle" | "success" | "error";
   }>({ text: "", kind: "idle" });
+  const [openRouterCatalog, setOpenRouterCatalog] = useState<OpenRouterCatalog | null>(null);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogNote, setCatalogNote] = useState("");
+  const [testingConnection, setTestingConnection] = useState(false);
+  const [testResult, setTestResult] = useState<CloudTestResult | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -149,6 +156,71 @@ export function SettingsPage() {
     };
   }, []);
 
+  const refreshOpenRouterModels = async (silent = false) => {
+    if (typeof window.typeless?.fetchOpenRouterModels !== "function") return;
+    setCatalogLoading(true);
+    if (!silent) setCatalogNote("");
+    try {
+      const catalog = await window.typeless.fetchOpenRouterModels();
+      setOpenRouterCatalog(catalog);
+      setCatalogNote(
+        `อัปเดตจาก OpenRouter แล้ว (STT ${catalog.sttModels.length} · Multimodal ${catalog.multimodalAudioModels.length} · Chat ${catalog.chatModels.length})`,
+      );
+    } catch {
+      if (!silent) {
+        setCatalogNote("ดึงรายการสดไม่สำเร็จ — ใช้รายการในแอปแทน");
+      }
+    } finally {
+      setCatalogLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (provider === "openrouter" && openRouterCatalog === null && !catalogLoading) {
+      void refreshOpenRouterModels(true);
+    }
+  }, [provider]);
+
+  const openRouterSttOptions = useMemo(
+    () => mergeModelOptions(OPENROUTER_MODELS, openRouterCatalog?.sttModels),
+    [openRouterCatalog],
+  );
+  const openRouterMultimodalOptions = useMemo(
+    () => mergeModelOptions(OPENROUTER_MULTIMODAL_AUDIO_MODELS, openRouterCatalog?.multimodalAudioModels),
+    [openRouterCatalog],
+  );
+  const openRouterChatOptions = useMemo(
+    () => mergeModelOptions(OPENROUTER_CHAT_MODELS, openRouterCatalog?.chatModels),
+    [openRouterCatalog],
+  );
+
+  const testConnection = async () => {
+    if (!form) return;
+    setTestingConnection(true);
+    setTestResult(null);
+    const elevenOnly = isElevenLabsProvider(form);
+    try {
+      const res = await window.typeless.testCloudConnection({
+        apiKey: form.apiKey.trim() || undefined,
+        apiBaseUrl: form.apiBaseUrl.trim(),
+        model: form.model.trim(),
+        chatModel: form.chatModel.trim(),
+        language: form.language,
+        testStt: true,
+        testChat: !elevenOnly && form.aiPolishEnabled,
+      });
+      setTestResult(res);
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
+      setTestResult({
+        ok: false,
+        summary: msg || "ทดสอบการเชื่อมต่อไม่สำเร็จ",
+      });
+    } finally {
+      setTestingConnection(false);
+    }
+  };
+
   const update = <K extends keyof SettingsForm>(
     key: K,
     value: SettingsForm[K],
@@ -158,6 +230,7 @@ export function SettingsPage() {
 
   const changeProvider = (nextProvider: ProviderKey) => {
     setProvider(nextProvider);
+    setTestResult(null);
     if (nextProvider === "custom") {
       update("apiBaseUrl", form?.apiBaseUrl ?? "");
       update("model", "");
@@ -239,7 +312,9 @@ export function SettingsPage() {
     );
   }
 
+  const isOpenRouter = provider === "openrouter";
   const models = provider === "custom" ? [] : PROVIDER_PRESETS[provider].models;
+  const openRouterModelIsMultimodal = isOpenRouter && isOpenRouterMultimodalAudioModel(form.model);
   const sttOnly = isElevenLabsProvider(form);
   const dirty = isSettingsDirty(form, savedForm);
 
@@ -337,22 +412,73 @@ export function SettingsPage() {
                 ล็อกตามผู้ให้บริการ · เลือก “กำหนดเอง” เพื่อแก้ไข
               </p>
             )}
-            <label className={FIELD_LABEL} htmlFor="settings-model">Model</label>
+            <div className="mt-1 flex items-center justify-between gap-2">
+              <label className={FIELD_LABEL} htmlFor="settings-model">Model</label>
+              {isOpenRouter && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs gap-1 text-xs"
+                  disabled={catalogLoading}
+                  onClick={() => void refreshOpenRouterModels(false)}
+                >
+                  {catalogLoading ? (
+                    <span className="loading loading-spinner loading-xs" aria-hidden="true" />
+                  ) : (
+                    <Icon svg={icons.refresh} />
+                  )}
+                  <span>{catalogLoading ? "กำลังโหลด…" : "รีเฟรชรายการโมเดล"}</span>
+                </button>
+              )}
+            </div>
             {provider === "custom" ? (
               <input
                 id="settings-model"
                 className={FIELD_INPUT}
                 type="text"
                 value={form.model}
-                onChange={(event) => update("model", event.target.value)}
+                onChange={(event) => {
+                  update("model", event.target.value);
+                  setTestResult(null);
+                }}
                 placeholder="whisper-1"
               />
+            ) : isOpenRouter ? (
+              <>
+                <ModelCombobox
+                  id="settings-model"
+                  value={form.model}
+                  groups={[
+                    {
+                      label: "Dedicated STT (/audio/transcriptions · แนะนำ)",
+                      options: openRouterSttOptions,
+                    },
+                    {
+                      label: "Multimodal Chat (/chat/completions + input_audio)",
+                      options: openRouterMultimodalOptions,
+                    },
+                  ]}
+                  placeholder="พิมพ์ค้นหาหรือเลือกโมเดล เช่น microsoft/mai-transcribe-2.5"
+                  onChange={(nextValue) => {
+                    update("model", nextValue);
+                    setTestResult(null);
+                  }}
+                />
+                <p className="text-xs text-secondary">
+                  {openRouterModelIsMultimodal
+                    ? "เส้นทาง: Multimodal Chat (/chat/completions + input_audio)"
+                    : "เส้นทาง: Dedicated STT (/audio/transcriptions · ส่งเสียง WAV 16kHz)"}
+                  {catalogNote ? ` · ${catalogNote}` : ""}
+                </p>
+              </>
             ) : (
               <select
                 id="settings-model"
                 className={FIELD_SELECT}
                 value={form.model}
-                onChange={(event) => update("model", event.target.value)}
+                onChange={(event) => {
+                  update("model", event.target.value);
+                  setTestResult(null);
+                }}
               >
                 {models.map((model) => (
                   <option key={model.id} value={model.id}>{model.name}</option>
@@ -373,6 +499,35 @@ export function SettingsPage() {
             <p className="label px-0 text-xs font-normal text-secondary">
               โหมดแนะนำช่วยรองรับคำพูดหลายภาษา หากพูดภาษาเดียวเป็นหลัก ให้เลือกภาษานั้นเพื่อช่วยความแม่นยำ
             </p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                id="settings-test-connection"
+                type="button"
+                className="btn btn-outline btn-sm gap-2"
+                disabled={testingConnection}
+                onClick={() => void testConnection()}
+              >
+                {testingConnection ? (
+                  <span className="loading loading-spinner loading-xs" aria-hidden="true" />
+                ) : (
+                  <Icon svg={icons.zap} />
+                )}
+                <span>{testingConnection ? "กำลังทดสอบ…" : "ทดสอบการเชื่อมต่อ / โมเดล"}</span>
+              </button>
+              <span className="text-xs text-secondary">
+                ทดสอบ API Key และโมเดลที่เลือกอยู่จริง (ส่งเสียงเงียบ 0.5 วินาที)
+              </span>
+            </div>
+            {testResult && (
+              <div
+                role={testResult.ok ? "status" : "alert"}
+                className={`alert alert-soft mt-2 px-3 py-2 text-xs ${
+                  testResult.ok ? "alert-success" : "alert-error"
+                }`}
+              >
+                <span>{testResult.summary}</span>
+              </div>
+            )}
             {sttOnly && (
               <div role="status" className="alert alert-info alert-soft mt-2 text-sm">
                 {ELEVENLABS_STT_ONLY_MESSAGE} · Dictionary ใช้กฎแก้คำในเครื่อง; ยังไม่ส่งคำศัพท์เป็น keyterms
@@ -450,16 +605,38 @@ export function SettingsPage() {
               onChange={(value) => update("aiPolishEnabled", value)}
             />
             <label className={FIELD_LABEL} htmlFor="settings-chat-model">Chat model (ใช้กับ AI polish และ Translate)</label>
-            <input
-              id="settings-chat-model"
-              className={FIELD_INPUT}
-              type="text"
-              value={form.chatModel}
-              disabled={sttOnly}
-              onChange={(event) => update("chatModel", event.target.value)}
-              placeholder="google/gemini-3.5-flash-lite"
-              spellCheck={false}
-            />
+            {isOpenRouter ? (
+              <ModelCombobox
+                id="settings-chat-model"
+                value={form.chatModel}
+                disabled={sttOnly}
+                groups={[
+                  {
+                    label: "OpenRouter Chat Models (AI Polish / Translate)",
+                    options: openRouterChatOptions,
+                  },
+                ]}
+                placeholder="google/gemini-2.5-flash-lite"
+                onChange={(nextValue) => {
+                  update("chatModel", nextValue);
+                  setTestResult(null);
+                }}
+              />
+            ) : (
+              <input
+                id="settings-chat-model"
+                className={FIELD_INPUT}
+                type="text"
+                value={form.chatModel}
+                disabled={sttOnly}
+                onChange={(event) => {
+                  update("chatModel", event.target.value);
+                  setTestResult(null);
+                }}
+                placeholder="google/gemini-2.5-flash-lite"
+                spellCheck={false}
+              />
+            )}
           </fieldset>
 
           <fieldset

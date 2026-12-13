@@ -4,6 +4,7 @@ import type { HistoryEntry } from './history';
 import type { CorrectionRule } from './dictionary';
 import type { AppProfile } from './activeWindow';
 import type { UsageResult } from './openrouterUsage';
+import type { CloudTestRequest, CloudTestResult, OpenRouterCatalog } from './openrouterModels';
 import type { UpdateStatus } from '../src/lib/updateTypes';
 
 export interface TranscribeResult {
@@ -84,6 +85,9 @@ const api = {
   listHistory: (): Promise<HistoryEntry[]> => ipcRenderer.invoke('history:list'),
   historyStats: (): Promise<HistoryStats> => ipcRenderer.invoke('history:stats'),
   getUsage: (): Promise<UsageResult | null> => ipcRenderer.invoke('usage:get'),
+  fetchOpenRouterModels: (): Promise<OpenRouterCatalog> => ipcRenderer.invoke('openrouter:models'),
+  testCloudConnection: (request: CloudTestRequest): Promise<CloudTestResult> =>
+    ipcRenderer.invoke('settings:test-cloud', request),
   clearHistory: (): Promise<HistoryEntry[]> => ipcRenderer.invoke('history:clear'),
   listDictionary: (): Promise<string[]> => ipcRenderer.invoke('dictionary:list'),
   setDictionary: (words: string[]): Promise<string[]> => ipcRenderer.invoke('dictionary:set', words),

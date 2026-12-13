@@ -23,6 +23,7 @@ import {
 } from './dictionary';
 import { LlmError } from './llm';
 import { getOpenRouterUsage } from './openrouterUsage';
+import { fetchOpenRouterCatalog, testCloudConnection, type CloudTestRequest } from './openrouterModels';
 import { isElevenLabsProvider, ELEVENLABS_STT_ONLY_MESSAGE } from '../src/lib/elevenlabs';
 import { polishText } from './polish';
 import { stripFillers } from './stripFillers';
@@ -669,6 +670,24 @@ app.whenReady().then(() => {
   ipcMain.handle('usage:get', (event) => {
     requireRenderer(event, 'main');
     return getOpenRouterUsage(getSettings());
+  });
+  ipcMain.handle('openrouter:models', (event) => {
+    requireRenderer(event, 'main');
+    return fetchOpenRouterCatalog();
+  });
+  ipcMain.handle('settings:test-cloud', (event, request: unknown) => {
+    requireRenderer(event, 'main');
+    const req = (typeof request === 'object' && request !== null ? request : {}) as CloudTestRequest;
+    const saved = getSettings();
+    const merged: AppSettings = {
+      ...saved,
+      apiKey: typeof req.apiKey === 'string' && req.apiKey.trim() ? req.apiKey.trim() : saved.apiKey,
+      apiBaseUrl: typeof req.apiBaseUrl === 'string' ? req.apiBaseUrl : saved.apiBaseUrl,
+      model: typeof req.model === 'string' ? req.model : saved.model,
+      chatModel: typeof req.chatModel === 'string' ? req.chatModel : saved.chatModel,
+      language: typeof req.language === 'string' ? req.language : saved.language,
+    };
+    return testCloudConnection(merged, req.testStt !== false, Boolean(req.testChat));
   });
   ipcMain.handle('history:clear', async (event) => {
     requireRenderer(event, 'main');

@@ -65,3 +65,33 @@ describe("UpdatePanel helpers", () => {
     expect(updateSubtitle(undefined)).toContain("6 ชั่วโมง");
   });
 });
+
+describe("OpenRouter model presets and mergeModelOptions", async () => {
+  const {
+    OPENROUTER_MODELS,
+    PROVIDER_DEFAULTS,
+    isOpenRouterMultimodalAudioModel,
+    mergeModelOptions,
+  } = await import("../lib/transcriptionModels");
+
+  it("defaults OpenRouter STT to microsoft/mai-transcribe-2.5 and chat to gemini-2.5-flash-lite", () => {
+    expect(OPENROUTER_MODELS[0].id).toBe("microsoft/mai-transcribe-2.5");
+    expect(PROVIDER_DEFAULTS.openrouter.chatModel).toBe("google/gemini-2.5-flash-lite");
+    expect(isOpenRouterMultimodalAudioModel("google/gemini-2.5-flash-lite")).toBe(true);
+    expect(isOpenRouterMultimodalAudioModel("microsoft/mai-transcribe-2.5")).toBe(false);
+  });
+
+  it("merges live OpenRouter models without duplicating presets or overriding labels", () => {
+    const merged = mergeModelOptions(
+      [{ id: "microsoft/mai-transcribe-2.5", name: "Preset Label" }],
+      [
+        { id: "microsoft/mai-transcribe-2.5", name: "Live Label" },
+        { id: "new/stt-model", name: "New STT Model" },
+      ],
+    );
+    expect(merged).toEqual([
+      { id: "microsoft/mai-transcribe-2.5", name: "Preset Label" },
+      { id: "new/stt-model", name: "New STT Model" },
+    ]);
+  });
+});
