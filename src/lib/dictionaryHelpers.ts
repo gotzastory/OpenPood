@@ -188,8 +188,5 @@ export function promptBiasNotice(
   catalog?: OpenRouterCatalog | null,
 ): string | null {
   if (supportsPromptBias(settings, catalog)) return null;
-  const providerLabel = isElevenLabsProvider(settings)
-    ? "ElevenLabs Scribe"
-    : settings.model.trim() || "โมเดลปัจจุบัน";
-  return `หมายเหตุโมเดล: ${providerLabel} ไม่รองรับคำใบ้เสียง — แนะนำให้ใส่ “มักเพี้ยนเป็น...” เพื่อแก้คำอัตโนมัติ 100% หลังถอดเสียง`;
+  return "หมายเหตุ: โมเดลที่เลือกอยู่ไม่รองรับคำใบ้เสียง แนะนำให้ใส่ช่อง “มักเพี้ยนเป็น...” เพื่อให้ระบบแก้คำอัตโนมัติหลังถอดเสียงได้ 100%";
 }

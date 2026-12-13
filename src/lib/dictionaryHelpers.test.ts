@@ -95,14 +95,17 @@ describe("dictionaryHelpers", () => {
     expect(result.corrections).toEqual([{ from: "ซุปเปอร์เบส", to: "Supabase" }]);
   });
 
-  it("detects when the active provider/model ignores promptBias and produces a Thai notice", () => {
+  it("detects when the active provider/model ignores promptBias and produces a generic Thai notice", () => {
+    const expectedNotice =
+      "หมายเหตุ: โมเดลที่เลือกอยู่ไม่รองรับคำใบ้เสียง แนะนำให้ใส่ช่อง “มักเพี้ยนเป็น...” เพื่อให้ระบบแก้คำอัตโนมัติหลังถอดเสียงได้ 100%";
+
     // ElevenLabs does not support promptBias
     expect(
       supportsPromptBias({ apiBaseUrl: ELEVENLABS_API_BASE, model: "scribe_v2" }),
     ).toBe(false);
     expect(
       promptBiasNotice({ apiBaseUrl: ELEVENLABS_API_BASE, model: "scribe_v2" }),
-    ).toContain("ElevenLabs Scribe");
+    ).toBe(expectedNotice);
 
     // OpenRouter MAI-Transcribe 2.5 does not support promptBias
     expect(
@@ -116,7 +119,7 @@ describe("dictionaryHelpers", () => {
         apiBaseUrl: PROVIDER_DEFAULTS.openrouter.baseUrl,
         model: "microsoft/mai-transcribe-2.5",
       }),
-    ).toContain("microsoft/mai-transcribe-2.5");
+    ).toBe(expectedNotice);
 
     // OpenRouter live catalog sttPromptSupport overrides heuristic
     expect(
