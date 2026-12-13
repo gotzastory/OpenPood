@@ -50,6 +50,7 @@ export interface HistoryStats {
   totalWords: number;
   totalMinutes: number;
   wpm: number;
+  unreadable?: boolean;
 }
 
 /** Amounts are OpenRouter credits (1 credit = 1 USD). */
@@ -158,6 +159,7 @@ interface TypelessApi {
   fetchOpenRouterModels(): Promise<OpenRouterCatalog>;
   testCloudConnection(request: CloudTestRequest): Promise<CloudTestResult>;
   clearHistory(): Promise<HistoryEntry[]>;
+  deleteHistoryEntry(id: string): Promise<HistoryEntry[]>;
   listDictionary(): Promise<string[]>;
   setDictionary(words: string[]): Promise<string[]>;
   listCorrections(): Promise<CorrectionRule[]>;

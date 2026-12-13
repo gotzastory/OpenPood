@@ -68,14 +68,21 @@ export function HomePage() {
 
   useEffect(() => {
     let active = true;
-    const refreshHistory = () =>
-      Promise.all([window.typeless.historyStats(), window.typeless.listHistory()]).then(
+    let loadSequence = 0;
+    const refreshHistory = () => {
+      const sequence = ++loadSequence;
+      return Promise.all([window.typeless.historyStats(), window.typeless.listHistory()]).then(
         ([nextStats, nextHistory]) => {
-          if (!active) return;
+          if (!active || sequence !== loadSequence) return;
           setStats(nextStats);
           setHistory(nextHistory);
         },
+        (err: unknown) => {
+          if (!active || sequence !== loadSequence) return;
+          throw err;
+        },
       );
+    };
     const unsubscribe = window.typeless.onHistoryUpdated(() => {
       void refreshHistory().catch(() => { if (active) setLoadError(true); });
     });

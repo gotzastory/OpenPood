@@ -6,7 +6,7 @@ import { UpdateController, UPDATE_SCHEDULE } from './updater';
 import { getRendererSettings, getSettings, setSettings, type AppSettings } from './config';
 import { normalizeThaiSpacing, transcribeAudio, TranscriptionError } from './transcribe';
 import { pasteAtCursor } from './pasteText';
-import { addHistoryEntry, listHistory, clearHistory, historyStats, flushHistory, warmHistory } from './history';
+import { addHistoryEntry, listHistory, clearHistory, deleteHistoryEntry, historyStats, flushHistory, warmHistory } from './history';
 import { HistoryEncryptionUnavailable } from './historyRepository';
 import { PRELOAD_FILENAME } from './preloadOutput';
 import { isAppMediaAllowed, isAppNavigationAllowed, type AppWindowKind, type MediaPermissionDetails } from './windowGuard';
@@ -692,6 +692,13 @@ app.whenReady().then(() => {
   ipcMain.handle('history:clear', async (event) => {
     requireRenderer(event, 'main');
     await clearHistory();
+    sendToWindow(mainWindow, 'history:updated');
+    return listHistory();
+  });
+  ipcMain.handle('history:delete', async (event, id: unknown) => {
+    requireRenderer(event, 'main');
+    if (typeof id !== 'string' || !id.trim()) throw new Error('รหัสรายการประวัติไม่ถูกต้อง');
+    await deleteHistoryEntry(id.trim());
     sendToWindow(mainWindow, 'history:updated');
     return listHistory();
   });

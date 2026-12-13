@@ -12,11 +12,13 @@ export function HistoryEntryCard({
   dayLabel,
   copied,
   onCopy,
+  onDelete,
 }: {
   entry: HistoryEntry;
   dayLabel: string;
   copied: boolean;
   onCopy: () => void;
+  onDelete: () => void;
 }) {
   const date = new Date(entry.timestamp);
   return (
@@ -43,18 +45,29 @@ export function HistoryEntryCard({
           <span className="tabular-nums">{(entry.durationMs / 1000).toFixed(1)} วิ</span>
         </p>
       </div>
-      <button
-        type="button"
-        className={`btn btn-sm shrink-0 gap-1.5 ${
-          copied ? "history-copied-pill btn-ghost" : "btn-ghost btn-square"
-        }`}
-        aria-label={copied ? "คัดลอกข้อความแล้ว" : "คัดลอกข้อความ"}
-        title="คัดลอก"
-        onClick={onCopy}
-      >
-        <Icon svg={copied ? icons.check : icons.copy} />
-        {copied && <span className="text-xs font-medium">คัดลอกแล้ว</span>}
-      </button>
+      <div className="flex shrink-0 items-center gap-1">
+        <button
+          type="button"
+          className={`btn btn-sm shrink-0 gap-1.5 ${
+            copied ? "history-copied-pill btn-ghost" : "btn-ghost btn-square"
+          }`}
+          aria-label={copied ? "คัดลอกข้อความแล้ว" : "คัดลอกข้อความ"}
+          title="คัดลอก"
+          onClick={onCopy}
+        >
+          <Icon svg={copied ? icons.check : icons.copy} />
+          {copied && <span className="text-xs font-medium">คัดลอกแล้ว</span>}
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm btn-square shrink-0 text-secondary hover:text-error"
+          aria-label="ลบรายการนี้"
+          title="ลบ"
+          onClick={onDelete}
+        >
+          <Icon svg={icons.trash} />
+        </button>
+      </div>
     </li>
   );
 }

@@ -60,10 +60,15 @@ export function clearHistory(): Promise<void> {
   return repo().clear();
 }
 
+export function deleteHistoryEntry(id: string): Promise<boolean> {
+  return repo().delete(id);
+}
+
 export function flushHistory(): Promise<void> { return repo().flush(); }
 
 export function historyStats() {
-  const entries = repo().list();
+  const repositoryInstance = repo();
+  const entries = repositoryInstance.list();
   const totalWords = entries.reduce((sum, e) => sum + e.wordCount, 0);
   const totalMs = entries.reduce((sum, e) => sum + e.durationMs, 0);
   const totalMinutes = totalMs / 60000;
@@ -73,5 +78,6 @@ export function historyStats() {
     totalWords,
     totalMinutes: Math.round(totalMinutes * 10) / 10,
     wpm,
+    unreadable: repositoryInstance.isUnreadable(),
   };
 }

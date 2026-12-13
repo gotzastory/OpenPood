@@ -23,6 +23,7 @@ export interface HistoryStats {
   totalWords: number;
   totalMinutes: number;
   wpm: number;
+  unreadable?: boolean;
 }
 
 export type RecordingMode = 'dictate' | 'translate';
@@ -89,6 +90,7 @@ const api = {
   testCloudConnection: (request: CloudTestRequest): Promise<CloudTestResult> =>
     ipcRenderer.invoke('settings:test-cloud', request),
   clearHistory: (): Promise<HistoryEntry[]> => ipcRenderer.invoke('history:clear'),
+  deleteHistoryEntry: (id: string): Promise<HistoryEntry[]> => ipcRenderer.invoke('history:delete', id),
   listDictionary: (): Promise<string[]> => ipcRenderer.invoke('dictionary:list'),
   setDictionary: (words: string[]): Promise<string[]> => ipcRenderer.invoke('dictionary:set', words),
   listCorrections: (): Promise<CorrectionRule[]> => ipcRenderer.invoke('corrections:list'),

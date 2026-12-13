@@ -15,6 +15,24 @@ export interface HistoryEntry {
 export const HISTORY_FILE_MAGIC = Buffer.from('OPENPOOD-HISTORY-1\n', 'utf8');
 const UNREADABLE_HISTORY = 'อ่านประวัติที่เข้ารหัสไว้ไม่สำเร็จ จึงไม่เขียนทับไฟล์';
 
+const wordSegmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+  ? new Intl.Segmenter('th', { granularity: 'word' })
+  : null;
+
+/** Counts word-like tokens across Thai (unspaced) and spaced scripts using Intl.Segmenter. */
+export function countWords(text: string): number {
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  if (wordSegmenter) {
+    let count = 0;
+    for (const segment of wordSegmenter.segment(trimmed)) {
+      if (segment.isWordLike) count += 1;
+    }
+    return count;
+  }
+  return trimmed.split(/\s+/).length;
+}
+
 export class HistoryEncryptionUnavailable extends Error {
   constructor() {
     super('ระบบเข้ารหัสประวัติยังไม่พร้อม จึงไม่บันทึกประวัติลงดิสก์');
@@ -117,6 +135,8 @@ export class HistoryRepository {
 
   list(): HistoryEntry[] { return this.entries.map((entry) => ({ ...entry })); }
 
+  isUnreadable(): boolean { return this.unreadable; }
+
   private encode(next: HistoryEntry[]): Buffer {
     try {
       return Buffer.concat([HISTORY_FILE_MAGIC, this.codec.encrypt(JSON.stringify({ entries: next }))]);
@@ -161,11 +181,32 @@ export class HistoryRepository {
   async add(text: string, durationMs: number, model: string): Promise<HistoryEntry> {
     const entry = {
       id: randomUUID(), text, model, timestamp: Date.now(), durationMs,
-      wordCount: text.trim() ? text.trim().split(/\s+/).length : 0,
+      wordCount: countWords(text),
     };
     if (!validEntry(entry)) throw new Error('ข้อมูลประวัติไม่ถูกต้อง');
     await this.enqueue((current) => [entry, ...current], true);
     return entry;
+  }
+
+  delete(id: string): Promise<boolean> {
+    const operation = this.writes.then(async () => {
+      if (this.unreadable) throw new Error(UNREADABLE_HISTORY);
+      const next = this.entries.filter((entry) => entry.id !== id);
+      if (next.length === this.entries.length) return false;
+      try {
+        await this.persist(next);
+        this.entries = next;
+        return true;
+      } catch (err) {
+        if (err instanceof HistoryEncryptionUnavailable) {
+          this.onEncryptionUnavailable?.();
+          throw err;
+        }
+        throw new Error('บันทึกประวัติไม่สำเร็จ กรุณาตรวจสอบพื้นที่และสิทธิ์เขียนไฟล์');
+      }
+    });
+    this.writes = operation.then(() => undefined, () => undefined);
+    return operation;
   }
 
   clear(): Promise<void> {
