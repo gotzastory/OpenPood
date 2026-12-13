@@ -1,5 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { windowControls } from "../lib/windowControls";
+import type { AppMenuAction, AppMenuContext } from "../lib/appMenu";
+import { AppMenu } from "./AppMenu";
 import { icons } from "../lib/icons";
 import "../styles/titlebar.css";
 
@@ -16,8 +18,14 @@ const ICONS = {
 };
 
 export interface TitleBarProps {
-  /** Optional slot for the AppMenu hamburger button (wired in C03). */
-  menuSlot?: ReactNode;
+  /**
+   * The hamburger app menu (Figma "Menu open"). Omit on surfaces without it
+   * (onboarding). Window actions (File) are handled here; the rest go to onAction.
+   */
+  menu?: {
+    context: Omit<AppMenuContext, "editable" | "hasSelection" | "maximized">;
+    onAction: (action: AppMenuAction) => void;
+  };
   /** Sidebar toggle next to the menu button; `controls` is the sidebar's id. */
   sidebar?: { collapsed: boolean; controls: string; onToggle: () => void };
 }
@@ -26,7 +34,7 @@ function Glyph({ svg }: { svg: string }) {
   return <span className="titlebar-glyph" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
-export function TitleBar({ menuSlot, sidebar }: TitleBarProps) {
+export function TitleBar({ menu, sidebar }: TitleBarProps) {
   const [maximized, setMaximized] = useState(false);
   const [active, setActive] = useState(true);
 
@@ -66,7 +74,17 @@ export function TitleBar({ menuSlot, sidebar }: TitleBarProps) {
         windowControls.toggleMaximize();
       }}
     >
-      {menuSlot}
+      {menu && (
+        <AppMenu
+          context={{ ...menu.context, maximized }}
+          onAction={(action) => {
+            if (action === "minimize") windowControls.minimize();
+            else if (action === "toggleMaximize") windowControls.toggleMaximize();
+            else if (action === "hideToTray") windowControls.close();
+            else menu.onAction(action);
+          }}
+        />
+      )}
       {sidebar && (
         <button
           type="button"
@@ -80,7 +98,7 @@ export function TitleBar({ menuSlot, sidebar }: TitleBarProps) {
           <Glyph svg={icons.panelLeft} />
         </button>
       )}
-      <div className={`titlebar-brand${menuSlot || sidebar ? "" : " titlebar-brand-solo"}`}>
+      <div className={`titlebar-brand${menu || sidebar ? "" : " titlebar-brand-solo"}`}>
         <img src="./brand/openpood-symbol.png" alt="" aria-hidden="true" width={16} height={16} />
         <span>OpenPood</span>
       </div>

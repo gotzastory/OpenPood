@@ -682,6 +682,17 @@ app.whenReady().then(() => {
     requireRenderer(event, 'main');
     return Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isMaximized());
   });
+  ipcMain.handle('window:edit', (event, action: unknown) => {
+    requireRenderer(event, 'main');
+    switch (action) {
+      case 'undo': event.sender.undo(); break;
+      case 'redo': event.sender.redo(); break;
+      case 'cut': event.sender.cut(); break;
+      case 'copy': event.sender.copy(); break;
+      case 'paste': event.sender.paste(); break;
+      case 'selectAll': event.sender.selectAll(); break;
+    }
+  });
 
   app.on('activate', () => {
     if (!quitting && !recoveryTimer && BrowserWindow.getAllWindows().length === 0) createWidget();

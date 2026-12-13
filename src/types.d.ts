@@ -79,11 +79,14 @@ export interface AppProfile {
   tone: string;
 }
 
+export type WindowEditAction = "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll";
+
 export interface WindowControlsApi {
   minimize(): Promise<void>;
   toggleMaximize(): Promise<void>;
   close(): Promise<void>;
   isMaximized(): Promise<boolean>;
+  edit(action: WindowEditAction): Promise<void>;
   onMaximizedChanged(callback: (maximized: boolean) => void): () => void;
 }
 

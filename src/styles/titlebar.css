@@ -102,11 +102,89 @@
   .titlebar > * { transition: none; }
 }
 
-/* Reserved layer style for the portalled AppMenu added in C03. */
+/* App menu (Figma Menu Dropdown 14:1001): 108px wide, 8px radius, 4px padding,
+   1px gap, raised shadow. Portalled to <body>; sits just under the title bar,
+   lined up with the hamburger. Submenus open to the right of their row. */
 .app-menu-layer {
   position: fixed;
   top: 40px;
   left: 8px;
   z-index: 60;
   -webkit-app-region: no-drag;
+}
+.app-menu-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 108px;
+  padding: 4px;
+  border: 1px solid var(--color-base-300);
+  border-radius: 8px;
+  background: var(--color-base-100);
+  color: var(--color-base-content);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.28), 0 2px 6px rgb(0 0 0 / 0.16);
+  font-size: 12px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.app-menu-sub {
+  position: absolute;
+  left: calc(100% + 4px);
+  min-width: 200px;
+}
+.app-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: default;
+  outline: none;
+}
+.app-menu-item:not(:disabled):hover,
+.app-menu-item:not(:disabled):focus-visible,
+.app-menu-item:focus,
+.app-menu-item[data-active="true"] {
+  background: color-mix(in oklab, var(--color-base-content) 9%, transparent);
+}
+.app-menu-item:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+.app-menu-item:disabled {
+  color: var(--color-secondary);
+  opacity: 0.6;
+}
+.app-menu-label {
+  flex: 1;
+}
+.app-menu-chevron,
+.app-menu-check {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  color: var(--color-secondary);
+}
+.app-menu-chevron .icon,
+.app-menu-check .icon {
+  width: 12px;
+  height: 12px;
+}
+.app-menu-check {
+  color: var(--color-primary);
+}
+.app-menu-shortcut {
+  margin-left: 16px;
+  color: var(--color-secondary);
+  font-size: 11px;
+}
+:root[data-theme="light"] .app-menu-panel {
+  box-shadow: 0 8px 24px rgb(11 18 24 / 0.14), 0 2px 6px rgb(11 18 24 / 0.08);
 }

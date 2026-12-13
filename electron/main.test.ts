@@ -12,7 +12,17 @@ type TestWindow = EventEmitter & {
     resizable?: boolean;
     webPreferences?: { preload?: string; sandbox?: boolean; contextIsolation?: boolean; nodeIntegration?: boolean };
   };
-  webContents: EventEmitter & { send: ReturnType<typeof vi.fn>; setWindowOpenHandler: ReturnType<typeof vi.fn>; getURL: ReturnType<typeof vi.fn> };
+  webContents: EventEmitter & {
+    send: ReturnType<typeof vi.fn>;
+    setWindowOpenHandler: ReturnType<typeof vi.fn>;
+    getURL: ReturnType<typeof vi.fn>;
+    undo: ReturnType<typeof vi.fn>;
+    redo: ReturnType<typeof vi.fn>;
+    cut: ReturnType<typeof vi.fn>;
+    copy: ReturnType<typeof vi.fn>;
+    paste: ReturnType<typeof vi.fn>;
+    selectAll: ReturnType<typeof vi.fn>;
+  };
   destroy: () => void;
   loadURL: ReturnType<typeof vi.fn>;
   isMinimized: ReturnType<typeof vi.fn>;
@@ -41,7 +51,18 @@ vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events');
   class BrowserWindow extends EventEmitter {
     static getAllWindows() { return mocks.windows; }
-    webContents = Object.assign(new EventEmitter(), { send: vi.fn(), setWindowOpenHandler: vi.fn(), getURL: vi.fn(() => 'file:///app/index.html#/'), isDestroyed: () => this.destroyed });
+    webContents = Object.assign(new EventEmitter(), {
+      send: vi.fn(),
+      setWindowOpenHandler: vi.fn(),
+      getURL: vi.fn(() => 'file:///app/index.html#/'),
+      isDestroyed: () => this.destroyed,
+      undo: vi.fn(),
+      redo: vi.fn(),
+      cut: vi.fn(),
+      copy: vi.fn(),
+      paste: vi.fn(),
+      selectAll: vi.fn(),
+    });
     private destroyed = false;
     options?: TestWindow['options'];
     constructor(options?: TestWindow['options']) { super(); this.options = options; mocks.windows.push(this as unknown as TestWindow); }
@@ -329,5 +350,19 @@ describe('main dictation integration', () => {
 
     mocks.handlers.get('window:close')!({ sender: main.webContents });
     expect(main.close).toHaveBeenCalledOnce();
+  });
+  it('routes window:edit actions directly to main webContents and guards against widget', async () => {
+    mocks.appEvents.get('second-instance')?.();
+    await Promise.resolve();
+    const widget = mocks.windows[0];
+    const main = mocks.windows[1];
+
+    expect(() => mocks.handlers.get('window:edit')!({ sender: widget.webContents }, 'copy')).toThrow('unauthorized renderer');
+
+    for (const action of ['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll'] as const) {
+      mocks.handlers.get('window:edit')!({ sender: main.webContents }, action);
+      expect(main.webContents[action]).toHaveBeenCalledOnce();
+    }
+    expect(() => mocks.handlers.get('window:edit')!({ sender: main.webContents }, 'invalid')).not.toThrow();
   });
 });

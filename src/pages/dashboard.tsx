@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useState } from "react";
+import { AboutDialog } from "../components/AboutDialog";
 import { DashboardNavItem } from "../components/DashboardNavItem";
 import { TitleBar } from "../components/TitleBar";
 import { UsageNavItem } from "../components/UsageNavItem";
+import type { AppMenuAction } from "../lib/appMenu";
 import { icons } from "../lib/icons";
 import { resolveInitialTheme, THEME_STORAGE_KEY, type Theme } from "../lib/theme";
 import { AppsPage } from "./apps";
@@ -61,6 +63,13 @@ export function DashboardPage() {
   }, []);
 
   const [theme, setTheme] = useState<Theme>(resolveInitialTheme);
+  const [aboutOpen, setAboutOpen] = useState(false);
+
+  const onMenuAction = (action: AppMenuAction) => {
+    if (action === "toggleTheme") setTheme((current) => (current === "light" ? "dark" : "light"));
+    else if (action === "about") setAboutOpen(true);
+    else if (action.startsWith("go:")) location.hash = action.slice(3);
+  };
 
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -73,7 +82,12 @@ export function DashboardPage() {
 
   return (
     <div className="dashboard-shell flex h-screen flex-col bg-base-200 text-base-content">
-      <TitleBar />
+      <TitleBar
+        menu={{
+          context: { sidebarCollapsed: false, theme, route: navigation.route },
+          onAction: onMenuAction,
+        }}
+      />
       <div className="flex min-h-0 flex-1">
       <aside
         className="flex w-52 shrink-0 flex-col border-r border-base-300 bg-base-100"
@@ -143,6 +157,7 @@ export function DashboardPage() {
         )}
       </main>
       </div>
+      {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
     </div>
   );
 }

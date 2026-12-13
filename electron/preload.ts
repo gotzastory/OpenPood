@@ -97,6 +97,8 @@ const api = {
     toggleMaximize: (): Promise<void> => ipcRenderer.invoke('window:toggle-maximize'),
     close: (): Promise<void> => ipcRenderer.invoke('window:close'),
     isMaximized: (): Promise<boolean> => ipcRenderer.invoke('window:is-maximized'),
+    edit: (action: 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll'): Promise<void> =>
+      ipcRenderer.invoke('window:edit', action),
     onMaximizedChanged: (callback: (maximized: boolean) => void) => {
       const listener = (_event: unknown, maximized: boolean) => callback(Boolean(maximized));
       ipcRenderer.on('window:maximized-changed', listener);

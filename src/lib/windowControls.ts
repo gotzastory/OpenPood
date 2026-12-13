@@ -1,3 +1,5 @@
+import type { WindowEditAction } from "../types";
+
 // Buttons of the custom title bar (the main window has no system frame).
 // Close goes through the normal window close, which leaves the tray + widget running.
 
@@ -22,6 +24,7 @@ export const windowControls = {
     if (!api) return false;
     return api.isMaximized().catch(() => false);
   },
+  edit: (action: WindowEditAction) => run((api) => api.edit(action)),
   onMaximizedChanged: (callback: (maximized: boolean) => void): (() => void) => {
     const api = controls();
     if (!api) return () => {};
