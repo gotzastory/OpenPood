@@ -1,7 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildSilentWav16kMono,
+  clearCachedOpenRouterCatalog,
   fetchOpenRouterCatalog,
+  getCachedOpenRouterCatalog,
   parseOpenRouterCatalog,
   testCloudConnection,
 } from './openrouterModels';
@@ -45,6 +47,10 @@ const baseSettings: AppSettings = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
+beforeEach(() => {
+  clearCachedOpenRouterCatalog();
+});
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -64,11 +70,19 @@ describe('buildSilentWav16kMono', () => {
 });
 
 describe('parseOpenRouterCatalog and fetchOpenRouterCatalog', () => {
-  it('separates dedicated STT, multimodal audio, and chat models while skipping :batch', () => {
+  it('classifies dedicated STT, any metadata-marked multimodal audio model, and chat models while skipping :batch and router aliases', () => {
     const stt = {
       data: [
-        { id: 'microsoft/mai-transcribe-2.5', name: 'Microsoft AI: MAI-Transcribe 2.5' },
-        { id: 'cohere/transcribe-2', name: 'Cohere: Transcribe 2' },
+        {
+          id: 'microsoft/mai-transcribe-2.5',
+          name: 'Microsoft AI: MAI-Transcribe 2.5',
+          supported_parameters: ['language', 'temperature'],
+        },
+        {
+          id: 'cohere/transcribe-2',
+          name: 'Cohere: Transcribe 2',
+          supported_parameters: ['language', 'prompt'],
+        },
       ],
     };
     const all = {
@@ -79,8 +93,23 @@ describe('parseOpenRouterCatalog and fetchOpenRouterCatalog', () => {
           architecture: { input_modalities: ['text', 'audio'], output_modalities: ['text'] },
         },
         {
+          id: 'xiaomi/mimo-v2.6-flash',
+          name: 'Xiaomi: MiMo v2.6 Flash',
+          architecture: { input_modalities: ['text', 'audio'], output_modalities: ['text'] },
+        },
+        {
+          id: 'thinkingmachines/inkling',
+          name: 'Thinking Machines: Inkling',
+          architecture: { input_modalities: ['text', 'audio'], output_modalities: ['text'] },
+        },
+        {
           id: 'google/gemini-4-neon:batch',
           name: 'Google: Gemini 4 Neon (batch)',
+          architecture: { input_modalities: ['text', 'audio'], output_modalities: ['text'] },
+        },
+        {
+          id: 'openrouter/auto',
+          name: 'OpenRouter Auto',
           architecture: { input_modalities: ['text', 'audio'], output_modalities: ['text'] },
         },
         {
@@ -93,13 +122,60 @@ describe('parseOpenRouterCatalog and fetchOpenRouterCatalog', () => {
 
     const catalog = parseOpenRouterCatalog(stt, all);
     expect(catalog.sttModels).toHaveLength(2);
-    expect(catalog.multimodalAudioModels).toEqual([
-      { id: 'google/gemini-2.5-flash-lite', name: 'Google: Gemini 2.5 Flash Lite' },
+    expect(catalog.sttPromptSupport).toEqual({
+      'microsoft/mai-transcribe-2.5': false,
+      'cohere/transcribe-2': true,
+    });
+    expect(catalog.multimodalAudioModels.map((item) => item.id)).toEqual([
+      'google/gemini-2.5-flash-lite',
+      'xiaomi/mimo-v2.6-flash',
+      'thinkingmachines/inkling',
     ]);
-    expect(catalog.chatModels).toHaveLength(2);
+    expect(catalog.chatModels.map((item) => item.id)).toEqual([
+      'google/gemini-2.5-flash-lite',
+      'xiaomi/mimo-v2.6-flash',
+      'thinkingmachines/inkling',
+      'deepseek/deepseek-v3.2',
+    ]);
   });
 
-  it('fetches both endpoints in parallel and tolerates a partial failure', async () => {
+  it('fetches both endpoints in parallel, persists local cache, and falls back to cache when offline', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.includes('output_modalities=transcription')) {
+        return Promise.resolve(json({ data: [{ id: 'microsoft/mai-transcribe-2.5', name: 'MAI 2.5' }] }));
+      }
+      return Promise.resolve(json({
+        data: [
+          {
+            id: 'thinkingmachines/inkling',
+            name: 'Inkling',
+            architecture: { input_modalities: ['text', 'audio'], output_modalities: ['text'] },
+          },
+        ],
+      }));
+    }));
+
+    const live = await fetchOpenRouterCatalog();
+    expect(live.cached).toBeUndefined();
+    expect(live.sttModels).toEqual([{ id: 'microsoft/mai-transcribe-2.5', name: 'MAI 2.5' }]);
+    expect(live.multimodalAudioModels).toEqual([{ id: 'thinkingmachines/inkling', name: 'Inkling' }]);
+    expect(getCachedOpenRouterCatalog()?.multimodalAudioModels).toEqual([
+      { id: 'thinkingmachines/inkling', name: 'Inkling' },
+    ]);
+
+    // Subsequent offline failure returns the locally cached catalog with cached=true.
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    const fallback = await fetchOpenRouterCatalog();
+    expect(fallback.cached).toBe(true);
+    expect(fallback.multimodalAudioModels).toEqual([{ id: 'thinkingmachines/inkling', name: 'Inkling' }]);
+  });
+
+  it('throws when offline and no cached catalog exists', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network down')));
+    await expect(fetchOpenRouterCatalog()).rejects.toThrow();
+  });
+
+  it('tolerates a partial failure when one endpoint succeeds', async () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => {
       if (url.includes('output_modalities=transcription')) {
         return Promise.resolve(json({ data: [{ id: 'microsoft/mai-transcribe-2.5', name: 'MAI 2.5' }] }));

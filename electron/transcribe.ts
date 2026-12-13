@@ -2,6 +2,7 @@ import type { AppSettings } from './config';
 import { geminiTranscribe, isGeminiProvider } from './gemini';
 import { elevenLabsTranscribe } from './elevenlabs';
 import { isElevenLabsProvider } from '../src/lib/elevenlabs';
+import { getCachedOpenRouterCatalog, type OpenRouterCatalog } from './openrouterCatalogCache';
 import { isOpenRouterProvider } from './openrouterUsage';
 import { providerJson, responseText, ProviderRequestError } from './providerRequest';
 import { RUNTIME } from '../src/lib/runtimeConfig';
@@ -104,10 +105,23 @@ export interface SttMultipartPlan {
 /**
  * True when an OpenRouter model expects `/chat/completions` with `input_audio`
  * rather than the dedicated `/audio/transcriptions` endpoint.
+ * Consults the live/cached OpenRouter catalog first so newly added multimodal
+ * models route automatically without hardcoded prefix updates.
  */
-export function isOpenRouterMultimodalAudioModel(model: string): boolean {
+export function isOpenRouterMultimodalAudioModel(
+  model: string,
+  catalog: OpenRouterCatalog | null = getCachedOpenRouterCatalog(),
+): boolean {
   const id = model.trim().toLowerCase();
   if (!id) return false;
+  if (catalog) {
+    if (catalog.sttModels.some((item) => item.id.trim().toLowerCase() === id)) {
+      return false;
+    }
+    if (catalog.multimodalAudioModels.some((item) => item.id.trim().toLowerCase() === id)) {
+      return true;
+    }
+  }
   if (
     id.includes('transcribe')
     || id.includes('whisper')
@@ -138,10 +152,18 @@ export function isOpenRouterMultimodalAudioModel(model: string): boolean {
 /**
  * Whisper-compatible `prompt` biasing is rejected or unsupported by several
  * OpenRouter dedicated STT providers (e.g., Microsoft MAI-Transcribe 2.5 via Azure).
+ * Prefers `supported_parameters` from the cached OpenRouter catalog when present,
+ * falling back to known provider-family heuristics.
  */
-export function supportsWhisperPrompt(apiBaseUrl: string, model: string): boolean {
+export function supportsWhisperPrompt(
+  apiBaseUrl: string,
+  model: string,
+  catalog: OpenRouterCatalog | null = getCachedOpenRouterCatalog(),
+): boolean {
   if (!isOpenRouterProvider({ apiBaseUrl })) return true;
   const id = model.trim().toLowerCase();
+  const cachedSupport = catalog?.sttPromptSupport?.[id];
+  if (typeof cachedSupport === 'boolean') return cachedSupport;
   return (
     id.startsWith('openai/whisper')
     || id.startsWith('openai/gpt-')

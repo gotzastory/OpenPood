@@ -1,24 +1,57 @@
+import Store from 'electron-store';
 import type { AppSettings } from './config';
-import { validateApiBaseUrl } from './config';
+import { STORE_DIRECTORY, validateApiBaseUrl } from './config';
 import { chatComplete } from './llm';
+import {
+  bindOpenRouterCatalogPersistence,
+  clearCachedOpenRouterCatalog,
+  getCachedOpenRouterCatalog,
+  setCachedOpenRouterCatalog,
+  type OpenRouterCatalog,
+  type OpenRouterModelItem,
+} from './openrouterCatalogCache';
 import { isOpenRouterProvider, OPENROUTER_API_BASE } from './openrouterUsage';
 import { providerJson, providerJsonWithLimit, ProviderRequestError } from './providerRequest';
 import { isOpenRouterMultimodalAudioModel, probeTranscription } from './transcribe';
 import { isElevenLabsProvider } from '../src/lib/elevenlabs';
 import { RUNTIME } from '../src/lib/runtimeConfig';
 
+export {
+  clearCachedOpenRouterCatalog,
+  getCachedOpenRouterCatalog,
+  setCachedOpenRouterCatalog,
+  type OpenRouterCatalog,
+  type OpenRouterModelItem,
+};
+
+let catalogStore: Store<{ catalog: OpenRouterCatalog | null }> | null | undefined;
+function getCatalogStore(): Store<{ catalog: OpenRouterCatalog | null }> | null {
+  if (catalogStore !== undefined) return catalogStore;
+  if (!STORE_DIRECTORY) {
+    catalogStore = null;
+    return null;
+  }
+  try {
+    catalogStore = new Store<{ catalog: OpenRouterCatalog | null }>({
+      name: 'openrouter-catalog',
+      cwd: STORE_DIRECTORY,
+      defaults: { catalog: null },
+    });
+  } catch {
+    catalogStore = null;
+  }
+  return catalogStore;
+}
+
+bindOpenRouterCatalogPersistence({
+  read: () => getCatalogStore()?.store?.catalog ?? null,
+  write: (catalog) => {
+    const store = getCatalogStore();
+    if (store) store.store = { catalog };
+  },
+});
+
 const MAX_MODELS_CATALOG_BYTES = 4 * 1024 * 1024;
-
-export interface OpenRouterModelItem {
-  id: string;
-  name: string;
-}
-
-export interface OpenRouterCatalog {
-  sttModels: OpenRouterModelItem[];
-  multimodalAudioModels: OpenRouterModelItem[];
-  chatModels: OpenRouterModelItem[];
-}
 
 export interface CloudTestRequest {
   apiKey?: string;
@@ -59,11 +92,32 @@ function parseModelItem(entry: unknown): OpenRouterModelItem | null {
   return { id, name: rawName || id };
 }
 
+function isRouterAlias(id: string): boolean {
+  const lower = id.toLowerCase();
+  return lower.startsWith('~') || lower === 'openrouter/auto' || lower.startsWith('openrouter/auto-');
+}
+
 export function parseOpenRouterCatalog(sttJson: unknown, allJson: unknown): OpenRouterCatalog {
   const sttData = asRecord(sttJson)?.data;
-  const sttModels: OpenRouterModelItem[] = Array.isArray(sttData)
-    ? sttData.map(parseModelItem).filter((item): item is OpenRouterModelItem => item !== null)
-    : [];
+  const sttModels: OpenRouterModelItem[] = [];
+  const sttIds = new Set<string>();
+  const sttPromptSupport: Record<string, boolean> = {};
+
+  if (Array.isArray(sttData)) {
+    for (const entry of sttData) {
+      const item = parseModelItem(entry);
+      if (!item) continue;
+      const lowerId = item.id.toLowerCase();
+      if (sttIds.has(lowerId)) continue;
+      sttIds.add(lowerId);
+      sttModels.push(item);
+
+      const supportedParams = asRecord(entry)?.supported_parameters;
+      if (Array.isArray(supportedParams) && supportedParams.length > 0) {
+        sttPromptSupport[lowerId] = supportedParams.some((param) => param === 'prompt');
+      }
+    }
+  }
 
   const multimodalAudioModels: OpenRouterModelItem[] = [];
   const chatModels: OpenRouterModelItem[] = [];
@@ -72,22 +126,25 @@ export function parseOpenRouterCatalog(sttJson: unknown, allJson: unknown): Open
     for (const entry of allData) {
       const item = parseModelItem(entry);
       if (!item) continue;
+      if (item.id.endsWith(':batch') || isRouterAlias(item.id)) continue;
       const arch = asRecord(asRecord(entry)?.architecture);
       if (!hasModality(arch, 'output_modalities', 'text')) continue;
       if (
         hasModality(arch, 'input_modalities', 'audio')
-        && !item.id.endsWith(':batch')
-        && isOpenRouterMultimodalAudioModel(item.id)
+        && !sttIds.has(item.id.toLowerCase())
       ) {
         multimodalAudioModels.push({ ...item });
       }
-      if (!item.id.endsWith(':batch')) {
-        chatModels.push(item);
-      }
+      chatModels.push(item);
     }
   }
 
-  return { sttModels, multimodalAudioModels, chatModels };
+  return {
+    sttModels,
+    multimodalAudioModels,
+    chatModels,
+    ...(Object.keys(sttPromptSupport).length > 0 ? { sttPromptSupport } : {}),
+  };
 }
 
 export async function fetchOpenRouterCatalog(signal?: AbortSignal): Promise<OpenRouterCatalog> {
@@ -112,16 +169,27 @@ export async function fetchOpenRouterCatalog(signal?: AbortSignal): Promise<Open
     ),
   ]);
 
+  let catalog: OpenRouterCatalog | null = null;
   if (sttRes.status === 'fulfilled' && allRes.status === 'fulfilled') {
-    return parseOpenRouterCatalog(sttRes.value, allRes.value);
+    catalog = parseOpenRouterCatalog(sttRes.value, allRes.value);
+  } else if (sttRes.status === 'fulfilled') {
+    catalog = parseOpenRouterCatalog(sttRes.value, null);
+  } else if (allRes.status === 'fulfilled') {
+    catalog = parseOpenRouterCatalog(null, allRes.value);
   }
-  if (sttRes.status === 'fulfilled') {
-    return parseOpenRouterCatalog(sttRes.value, null);
+
+  if (catalog) {
+    const withTimestamp: OpenRouterCatalog = { ...catalog, fetchedAt: Date.now() };
+    setCachedOpenRouterCatalog(withTimestamp);
+    return withTimestamp;
   }
-  if (allRes.status === 'fulfilled') {
-    return parseOpenRouterCatalog(null, allRes.value);
+
+  const cached = getCachedOpenRouterCatalog();
+  if (cached) {
+    return { ...cached, cached: true };
   }
-  const err = sttRes.reason;
+
+  const err = sttRes.status === 'rejected' ? sttRes.reason : undefined;
   throw new Error(err instanceof Error ? err.message : 'ดึงรายการโมเดลจาก OpenRouter ไม่สำเร็จ');
 }
 

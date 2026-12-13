@@ -1,4 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  clearCachedOpenRouterCatalog,
+  setCachedOpenRouterCatalog,
+} from './openrouterCatalogCache';
 import {
   buildSttMultipartPlan,
   isOpenRouterMultimodalAudioModel,
@@ -17,6 +21,7 @@ const settings: AppSettings = {
   stripFillersEnabled: false, aiPolishEnabled: false, chatModel: 'test-chat',
   translateHotkey: 'Control+Alt+T', translateTargetLang: 'en', saveHistory: true,
 };
+beforeEach(() => { clearCachedOpenRouterCatalog(); });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('stripSpecialTokens (Issue #17)', () => {
@@ -189,5 +194,55 @@ describe('OpenRouter STT multipart plan, multimodal input_audio, and probeTransc
       }),
     ));
     await expect(probeTranscription(Buffer.from('silent-wav'), 'audio/wav', multimodalSettings)).resolves.toBe('');
+  });
+
+  it('routes non-prefixed multimodal models via cached OpenRouter catalog to /chat/completions', async () => {
+    setCachedOpenRouterCatalog({
+      sttModels: [{ id: 'microsoft/mai-transcribe-2.5', name: 'MAI 2.5' }],
+      multimodalAudioModels: [
+        { id: 'thinkingmachines/inkling', name: 'Inkling' },
+        { id: 'xiaomi/mimo-v2.6-flash', name: 'MiMo v2.6 Flash' },
+      ],
+      chatModels: [],
+      sttPromptSupport: {
+        'custom-vendor/custom-stt': true,
+        'openai/whisper-large-v3-turbo': false,
+      },
+    });
+
+    expect(isOpenRouterMultimodalAudioModel('thinkingmachines/inkling')).toBe(true);
+    expect(isOpenRouterMultimodalAudioModel('xiaomi/mimo-v2.6-flash')).toBe(true);
+    expect(isOpenRouterMultimodalAudioModel('microsoft/mai-transcribe-2.5')).toBe(false);
+
+    // supportsWhisperPrompt prefers cached supported_parameters over prefix heuristic.
+    expect(supportsWhisperPrompt(OPENROUTER_API_BASE, 'custom-vendor/custom-stt')).toBe(true);
+    expect(supportsWhisperPrompt(OPENROUTER_API_BASE, 'openai/whisper-large-v3-turbo')).toBe(false);
+    const customPlan = buildSttMultipartPlan(
+      { apiBaseUrl: OPENROUTER_API_BASE, model: 'custom-vendor/custom-stt' },
+      'audio/wav',
+      '',
+      'OpenPood',
+    );
+    expect(customPlan.prompt).toContain('OpenPood');
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ choices: [{ message: { content: 'ทดสอบแคชโมเดล' } }] }), {
+        status: 200, headers: { 'content-type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      transcribeAudio(
+        Buffer.from('wav-bytes'),
+        'audio/wav',
+        { ...settings, apiBaseUrl: OPENROUTER_API_BASE, model: 'thinkingmachines/inkling', language: '' },
+      ),
+    ).resolves.toBe('ทดสอบแคชโมเดล');
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${OPENROUTER_API_BASE}/chat/completions`,
+      expect.objectContaining({ method: 'POST' }),
+    );
   });
 });

@@ -1,6 +1,7 @@
 import Store from 'electron-store';
 import { safeStorage } from 'electron';
 import { STORE_DIRECTORY } from './storage';
+export { STORE_DIRECTORY };
 import { RUNTIME } from '../src/lib/runtimeConfig';
 import { OPENROUTER_MODELS, PROVIDER_DEFAULTS } from '../src/lib/transcriptionModels';
 

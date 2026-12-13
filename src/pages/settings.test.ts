@@ -79,6 +79,12 @@ describe("OpenRouter model presets and mergeModelOptions", async () => {
     expect(PROVIDER_DEFAULTS.openrouter.chatModel).toBe("google/gemini-2.5-flash-lite");
     expect(isOpenRouterMultimodalAudioModel("google/gemini-2.5-flash-lite")).toBe(true);
     expect(isOpenRouterMultimodalAudioModel("microsoft/mai-transcribe-2.5")).toBe(false);
+    expect(
+      isOpenRouterMultimodalAudioModel("thinkingmachines/inkling", {
+        sttModels: [{ id: "microsoft/mai-transcribe-2.5", name: "MAI" }],
+        multimodalAudioModels: [{ id: "thinkingmachines/inkling", name: "Inkling" }],
+      }),
+    ).toBe(true);
   });
 
   it("merges live OpenRouter models without duplicating presets or overriding labels", () => {
