@@ -1,11 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { icons } from "../lib/icons";
 import type { HistoryEntry } from "../types";
-import { BTN, EMPTY_STATE, PAGE_TITLE } from "../lib/uiClasses";
+import { BTN, EMPTY_STATE } from "../lib/uiClasses";
 import { StatusToast } from "../components/StatusToast";
 import { HistoryEntryCard } from "../components/HistoryEntryCard";
-import { RUNTIME } from '../lib/runtimeConfig';
+import { ConfirmModal } from "../components/ConfirmModal";
+import { RUNTIME } from "../lib/runtimeConfig";
+import { groupByDay } from "../lib/historyGroups";
+import { filterHistory, pageWindow } from "../lib/historyFilter";
+import { keycapLabel } from "../lib/hotkey";
 
 export function HistoryPage() {
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
@@ -17,9 +21,28 @@ export function HistoryPage() {
   const [page, setPage] = useState(0);
   const [hotkey, setHotkey] = useState("");
   const [saveHistory, setSaveHistory] = useState(true);
-  const pageCount = Math.max(1, Math.ceil((entries?.length ?? 0) / RUNTIME.historyPageSize));
-  const currentPage = Math.min(page, pageCount - 1);
-  const visibleEntries = entries?.slice(currentPage * RUNTIME.historyPageSize, (currentPage + 1) * RUNTIME.historyPageSize);
+  const [query, setQuery] = useState("");
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const filtered = useMemo(() => filterHistory(entries ?? [], query), [entries, query]);
+  const { pageCount, currentPage, start, end } = pageWindow(filtered.length, page, RUNTIME.historyPageSize);
+  const visibleEntries = filtered.slice(start, end);
+  const searching = query.trim() !== "";
+
+  // Ctrl+F focuses the search box (Figma keycap hint), like a browser find.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f") {
+        if (!searchRef.current) return;
+        event.preventDefault();
+        searchRef.current.focus();
+        searchRef.current.select();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // Toasts dismiss themselves so they never linger over the page.
   useEffect(() => {
@@ -72,15 +95,18 @@ export function HistoryPage() {
   }, []);
 
   const clearHistory = async () => {
-    if (!confirm("ลบประวัติการอัดเสียงทั้งหมด? ทำย้อนกลับไม่ได้")) return;
-
+    setClearing(true);
     try {
       setEntries(await window.typeless.clearHistory());
       setPage(0);
+      setQuery("");
+      setConfirmClearOpen(false);
       setStatus("ล้างประวัติแล้ว");
     } catch (err) {
       console.error(err);
       setStatus("ล้างประวัติไม่สำเร็จ กรุณาลองอีกครั้ง");
+    } finally {
+      setClearing(false);
     }
   };
 
@@ -104,18 +130,18 @@ export function HistoryPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <header className="mb-4 flex items-start justify-between gap-4">
-        <div>
-          <h1 className={PAGE_TITLE}>ประวัติการถอดเสียง</h1>
+      <header className="mb-5 flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-3xl font-semibold tracking-tight">ประวัติการถอดเสียง</h1>
           <p className="mt-1 text-sm text-secondary">
-            ข้อความถูกเข้ารหัสเก็บในเครื่องนี้
+            เก็บสูงสุด 500 รายการ เข้ารหัสในเครื่องด้วย Windows DPAPI · ปิดการบันทึกได้ที่ Settings
           </p>
         </div>
         <button
           type="button"
-          className={BTN}
+          className={`${BTN} history-clear-btn shrink-0`}
           disabled={!entries?.length}
-          onClick={() => void clearHistory()}
+          onClick={() => setConfirmClearOpen(true)}
         >
           <Icon svg={icons.trash} />
           <span>ล้างประวัติ</span>
@@ -128,7 +154,55 @@ export function HistoryPage() {
         </div>
       )}
 
+      <ConfirmModal
+        open={confirmClearOpen}
+        title="ล้างประวัติทั้งหมด?"
+        description={`ข้อความที่ถอดเสียงไว้ทั้ง ${entries?.length ?? 0} รายการจะถูกลบออกจากเครื่องนี้ และกู้คืนไม่ได้`}
+        confirmLabel="ลบทั้งหมด"
+        cancelLabel="ยกเลิก"
+        tone="danger"
+        busy={clearing}
+        onConfirm={() => void clearHistory()}
+        onCancel={() => {
+          if (!clearing) setConfirmClearOpen(false);
+        }}
+      />
+
       <StatusToast text={status} kind={status.includes("ไม่สำเร็จ") ? "error" : "success"} align="center" />
+
+      {!loadError && entries !== null && entries.length > 0 && (
+        <div className="mb-5 flex items-center gap-4" role="search">
+          <label className="input history-search min-w-0 flex-1">
+            <span className="flex text-secondary [&_svg]:h-4 [&_svg]:w-4" aria-hidden="true">
+              <Icon svg={icons.search} />
+            </span>
+            <input
+              ref={searchRef}
+              type="search"
+              className="grow"
+              value={query}
+              aria-label="ค้นหาประวัติ"
+              aria-keyshortcuts="Control+F"
+              placeholder="ค้นหาข้อความ คำ หรือโมเดล..."
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setPage(0);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && query) {
+                  event.preventDefault();
+                  setQuery("");
+                  setPage(0);
+                }
+              }}
+            />
+            <kbd className="kbd kbd-sm" aria-hidden="true">Ctrl F</kbd>
+          </label>
+          <p aria-live="polite" className="shrink-0 text-xs tabular-nums text-secondary">
+            {searching ? `พบ ${filtered.length} จาก ${entries.length} รายการ` : `${entries.length} รายการ`}
+          </p>
+        </div>
+      )}
 
       {loadError ? (
         <div role="alert" className="alert alert-error alert-soft text-sm">
@@ -151,7 +225,7 @@ export function HistoryPage() {
           <p className="max-w-md leading-relaxed text-secondary">
             {hotkey ? (
               <>
-                กด <kbd className="kbd kbd-sm">{hotkey}</kbd> ค้างไว้แล้วพูด
+                กด <kbd className="kbd kbd-sm">{hotkey.split("+").map(keycapLabel).join("+")}</kbd> ค้างไว้แล้วพูด
               </>
             ) : (
               "กดปุ่มลัดค้างไว้แล้วพูด"
@@ -159,40 +233,66 @@ export function HistoryPage() {
             ข้อความที่ถอดเสียงจะแสดงที่นี่
           </p>
         </div>
+      ) : filtered.length === 0 ? (
+        <div className={EMPTY_STATE} role="status">
+          <p>ไม่พบรายการที่ตรงกับ “{query.trim()}”</p>
+          <button
+            type="button"
+            className={`${BTN} mt-3`}
+            onClick={() => {
+              setQuery("");
+              setPage(0);
+              searchRef.current?.focus();
+            }}
+          >
+            ล้างคำค้นหา
+          </button>
+        </div>
       ) : (
-        <div className="overflow-x-auto rounded-box border border-base-300 bg-base-100">
-          <table className="table table-sm">
-            <thead>
-              <tr>
-                <th>เวลา</th>
-                <th>ข้อความ</th>
-                <th>โมเดล</th>
-                <th>คำ</th>
-                <th>ระยะเวลา</th>
-                <th><span className="sr-only">การทำงาน</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleEntries?.map((entry) => (
-                <HistoryEntryCard
-                  key={entry.id}
-                  entry={entry}
-                  copied={copiedId === entry.id}
-                  onCopy={() => void copyEntry(entry)}
-                />
-              ))}
-            </tbody>
-          </table>
+        <div className="flex flex-col gap-5">
+          {groupByDay(visibleEntries).map((group) => (
+            <section key={group.key} aria-label={group.label}>
+              <h2 className="mb-2 text-xs font-medium text-secondary">{group.label}</h2>
+              <ul className="flex flex-col gap-2.5">
+                {group.entries.map((entry) => (
+                  <HistoryEntryCard
+                    key={entry.id}
+                    entry={entry}
+                    dayLabel={group.label}
+                    copied={copiedId === entry.id}
+                    onCopy={() => void copyEntry(entry)}
+                  />
+                ))}
+              </ul>
+            </section>
+          ))}
         </div>
       )}
       {!loadError && pageCount > 1 && (
-        <nav aria-label="หน้าประวัติ" className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <p aria-live="polite" className="text-sm text-secondary">หน้า {currentPage + 1} / {pageCount} · {entries?.length} รายการ</p>
-          <div className="join">
-            <button type="button" className="btn join-item" disabled={currentPage === 0}
-              onClick={() => setPage(currentPage - 1)}>ก่อนหน้า</button>
-            <button type="button" className="btn join-item" disabled={currentPage + 1 >= pageCount}
-              onClick={() => setPage(currentPage + 1)}>ถัดไป</button>
+        // Sits right under the last card (in flow, not pinned to the window bottom).
+        <nav aria-label="หน้าประวัติ" className="mt-6 flex flex-wrap items-center justify-between gap-3">
+          <p aria-live="polite" className="text-xs tabular-nums text-secondary">
+            หน้า {currentPage + 1} จาก {pageCount}
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className={`${BTN} quiet-outline-btn`}
+              disabled={currentPage === 0}
+              onClick={() => setPage(currentPage - 1)}
+            >
+              <Icon svg={icons.chevronLeft} />
+              <span>ก่อนหน้า</span>
+            </button>
+            <button
+              type="button"
+              className={`${BTN} quiet-outline-btn`}
+              disabled={currentPage + 1 >= pageCount}
+              onClick={() => setPage(currentPage + 1)}
+            >
+              <span>ถัดไป</span>
+              <Icon svg={icons.chevronRight} />
+            </button>
           </div>
         </nav>
       )}

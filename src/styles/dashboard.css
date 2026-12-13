@@ -333,14 +333,60 @@
   clip-path: inset(0 72% 0 0);
 }
 
-/* History copy tooltip: anchor the bubble's right edge to the button instead of
-   centering it, and use the small size, so it stays inside the action column and
-   the table's overflow box. The arrow stays centered on the button. */
-.history-copy-tip.tooltip[data-tip]::before {
-  --tt-trans: 0%;
-  left: auto;
-  right: 0;
-  font-size: 0.75rem;
+/* History "ล้างประวัติ" (Figma Hi1) and the pager buttons: outlined neutral
+   buttons, 38px tall, 8px radius. */
+.dashboard-shell :is(.history-clear-btn, .quiet-outline-btn) {
+  height: 38px;
+  min-height: 38px;
+  padding-inline: 0.875rem;
+  border: 1px solid var(--color-base-300);
+  border-radius: 0.5rem;
+  background-color: var(--color-base-100);
+  box-shadow: none;
+}
+.dashboard-shell .history-clear-btn {
+  min-width: 120px;
+}
+.dashboard-shell :is(.history-clear-btn, .quiet-outline-btn):not(:disabled):hover {
+  background-color: color-mix(in oklab, var(--color-base-content) 4%, var(--color-base-100));
+}
+
+/* History search row (Figma Desktop 02): 42px field, search icon, "Ctrl F" keycap. */
+.dashboard-shell .history-search {
+  height: 42px;
+  min-height: 42px;
+  border-radius: 0.5rem;
+  background-color: var(--color-base-100);
+}
+.dashboard-shell .history-search > input {
+  min-width: 0;
+}
+.dashboard-shell .history-search > input:focus-visible {
+  outline: none;
+}
+/* The native clear "x" duplicates Esc and clashes with the keycap. */
+.dashboard-shell .history-search > input::-webkit-search-cancel-button {
+  display: none;
+}
+/* History card time column: 120px in Figma; tighter on narrow windows. */
+.history-entry-time {
+  width: 120px;
+}
+@media (max-width: 879px) {
+  .history-entry-time {
+    width: 72px;
+  }
+}
+/* Copied state (Figma): accent pill "✓ คัดลอกแล้ว" in place of the copy icon. */
+.dashboard-shell .history-copied-pill {
+  border-radius: 0.5rem;
+  background-color: color-mix(in oklab, var(--color-primary) 14%, transparent);
+  color: var(--color-accent-content);
+  padding-inline: 0.75rem;
+}
+/* History (Figma Desktop 02): one card per entry instead of a table row. */
+.history-entry:hover {
+  border-color: color-mix(in oklab, var(--color-primary) 45%, var(--color-base-300));
 }
 
 /* Home (Figma Desktop 01): mic orb in the hero, hover on recent rows. */
