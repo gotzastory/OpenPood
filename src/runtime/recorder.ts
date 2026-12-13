@@ -185,3 +185,52 @@ export class MicRecorder {
     this.teardown();
   }
 }
+
+/** Encodes mono Float32 PCM samples (-1..1) into a standard 44-byte header 16-bit PCM WAV buffer. */
+export function encodePcm16Wav(samples: Float32Array, sampleRate = 16000): ArrayBuffer {
+  const dataBytes = samples.length * 2;
+  const buf = new ArrayBuffer(44 + dataBytes);
+  const view = new DataView(buf);
+  const writeStr = (offset: number, s: string) => {
+    for (let i = 0; i < s.length; i++) view.setUint8(offset + i, s.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataBytes, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, dataBytes, true);
+  let outOffset = 44;
+  for (let i = 0; i < samples.length; i++) {
+    const clamped = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(outOffset, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+    outOffset += 2;
+  }
+  return buf;
+}
+
+/** Decodes recorded browser audio (e.g. WebM/Opus) and resamples to 16 kHz Mono 16-bit PCM WAV. */
+export async function encodeWav16kMono(inputBuffer: ArrayBuffer): Promise<ArrayBuffer> {
+  const decodeCtx = new AudioContext();
+  try {
+    const decoded = await decodeCtx.decodeAudioData(inputBuffer.slice(0));
+    const targetRate = 16000;
+    const targetLength = Math.max(1, Math.ceil(decoded.duration * targetRate));
+    const offline = new OfflineAudioContext(1, targetLength, targetRate);
+    const source = offline.createBufferSource();
+    source.buffer = decoded;
+    source.connect(offline.destination);
+    source.start(0);
+    const rendered = await offline.startRendering();
+    return encodePcm16Wav(rendered.getChannelData(0), targetRate);
+  } finally {
+    void decodeCtx.close().catch(() => undefined);
+  }
+}

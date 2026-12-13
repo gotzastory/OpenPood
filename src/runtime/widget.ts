@@ -1,4 +1,4 @@
-import { isSilentRecording, MicRecorder, type RecorderState } from "./recorder";
+import { encodeWav16kMono, isSilentRecording, MicRecorder, type RecorderState } from "./recorder";
 import type { RecordingMode } from "../types";
 import { RUNTIME } from '../lib/runtimeConfig';
 
@@ -39,8 +39,8 @@ export function mountWidget(root: HTMLElement) {
       data-state="idle"
       class="group flex h-full flex-col items-center justify-end gap-2 pb-3.5 opacity-0 translate-y-1.5 pointer-events-none transition-[opacity,transform] duration-150 ease-out data-[state=starting]:opacity-100 data-[state=starting]:translate-y-0 data-[state=recording]:opacity-100 data-[state=recording]:translate-y-0 data-[state=processing]:opacity-100 data-[state=processing]:translate-y-0 data-[state=skipped]:opacity-100 data-[state=skipped]:translate-y-0"
     >
-      <div id="mic-label" class="max-w-[300px] truncate whitespace-nowrap rounded-full border border-white/10 bg-brand-ink/90 px-2.5 py-1 text-[11px] text-brand-paper empty:hidden group-data-[state=skipped]:hidden"></div>
-      <div id="pill" class="flex h-11 items-center justify-center rounded-full border border-white/10 bg-brand-ink/95 px-[18px] text-brand-paper shadow-[0_8px_24px_rgba(0,0,0,0.4)]">
+      <div id="mic-label" class="max-w-[300px] truncate whitespace-nowrap rounded-full border border-white/10 bg-brand-ink/90 px-2.5 py-1 text-xs text-brand-paper empty:hidden group-data-[state=skipped]:hidden"></div>
+      <div id="pill" class="flex h-11 items-center justify-center rounded-full border border-white/10 bg-brand-ink/95 px-[18px] text-brand-paper shadow-[0_8px_24px_rgba(0,0,0,0.35)]">
         <img src="./brand/openpood-symbol.png" alt="" width="20" height="20" class="mr-3 h-5 w-5 shrink-0" /><canvas id="wave" width="160" height="28" class="hidden group-data-[state=recording]:block"></canvas>
         <div role="status" id="processing-content" class="hidden items-center gap-2 whitespace-nowrap text-xs group-data-[state=processing]:flex">
           <span class="h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-white/25 border-t-white"></span>
@@ -73,6 +73,8 @@ export function mountWidget(root: HTMLElement) {
   let skippedTimer = 0;
   let pendingMode: RecordingMode = "dictate";
   let session = 0;
+  // Id of the run being processed; cancel names it so main aborts that run only.
+  let processingRequestId = "";
   let playSound = false;
   const waveData = new Uint8Array(32);
 
@@ -91,13 +93,16 @@ export function mountWidget(root: HTMLElement) {
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
     const barWidth = 3;
-    const gap = 3.5;
+    const gap = 3;
     ctx.fillStyle = "rgba(255,255,255,0.95)";
     for (let i = 0; i < BAR_COUNT; i++) {
       const v = data[Math.floor((i / BAR_COUNT) * data.length)] / 255;
       const barH = Math.max(3, v * h);
       const x = i * (barWidth + gap);
-      ctx.fillRect(x, h / 2 - barH / 2, barWidth, barH);
+      const y = h / 2 - barH / 2;
+      ctx.beginPath();
+      ctx.roundRect(x, y, barWidth, barH, 1.5);
+      ctx.fill();
     }
     rafId = requestAnimationFrame(drawLiveBars);
   }
@@ -168,6 +173,8 @@ export function mountWidget(root: HTMLElement) {
     const currentSession = session;
     const mode = pendingMode;
     const durationMs = Date.now() - recordStartedAt;
+    const requestId = crypto.randomUUID();
+    processingRequestId = requestId;
     stopWave();
     setState("processing");
     try {
@@ -181,7 +188,19 @@ export function mountWidget(root: HTMLElement) {
         return;
       }
       if (playSound) beep(440);
-      await window.typeless.runTranscription(buffer, mimeType, durationMs, mode);
+      let payloadBuffer = buffer;
+      let payloadMime = mimeType;
+      if (typeof AudioContext !== 'undefined') {
+        try {
+          payloadBuffer = await encodeWav16kMono(buffer);
+          payloadMime = 'audio/wav';
+        } catch {
+          // Fall back to the recorded WebM container if browser decoding fails.
+          payloadMime = mimeType.split(';')[0]?.trim() || 'audio/webm';
+        }
+      }
+      if (currentSession !== session) return;
+      await window.typeless.runTranscription(requestId, payloadBuffer, payloadMime, durationMs, mode);
     } catch {
       if (currentSession === session) {
         recorder.cancel();
@@ -202,7 +221,7 @@ export function mountWidget(root: HTMLElement) {
     stopWave();
     recorder.cancel();
     if (processing) {
-      void window.typeless.cancelTranscription().catch(() => undefined).finally(() => {
+      void window.typeless.cancelTranscription(processingRequestId).catch(() => undefined).finally(() => {
         if (session === currentSession) setState('idle');
       });
     } else setState("idle");

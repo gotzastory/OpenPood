@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountWidget } from './widget';
 
-const mocks = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn(), cancel: vi.fn() }));
+const mocks = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn(), cancel: vi.fn(), encodeWav: vi.fn() }));
 vi.mock('./recorder', () => ({
+  encodeWav16kMono: mocks.encodeWav,
   isSilentRecording: () => false,
   MicRecorder: class { start = mocks.start; stop = mocks.stop; cancel = mocks.cancel; peakLevel = 0.5; },
 }));
@@ -28,7 +29,7 @@ beforeEach(() => {
   };
   pill = { dataset: { state: 'idle' } };
   const elements: Record<string, unknown> = { 'pill-wrap': pill, 'mic-label': { textContent: '' }, wave: {
-    width: 160, height: 28, getContext: () => ({ clearRect: vi.fn(), fillRect: vi.fn() }),
+    width: 160, height: 28, getContext: () => ({ clearRect: vi.fn(), beginPath: vi.fn(), roundRect: vi.fn(), fill: vi.fn() }),
   } };
   vi.stubGlobal('document', { getElementById: (id: string) => elements[id] });
   vi.stubGlobal('window', {
@@ -105,11 +106,43 @@ describe('widget asynchronous transitions', () => {
     await vi.advanceTimersByTimeAsync(500);
     toggle('dictate'); await vi.advanceTimersByTimeAsync(0);
     cancel(); toggle('dictate');
+    expect(api.cancelTranscription).toHaveBeenCalledWith(api.runTranscription.mock.calls[0][0]);
     expect(mocks.start).toHaveBeenCalledOnce();
     expect(pill.dataset.state).toBe('processing');
     finish(); cancelled(); await vi.advanceTimersByTimeAsync(0);
     expect(pill.dataset.state).toBe('idle');
     toggle('dictate'); await vi.advanceTimersByTimeAsync(0);
     expect(mocks.start).toHaveBeenCalledTimes(2);
+  });
+  it('encodes to 16kHz mono WAV when AudioContext is available and falls back to clean MIME on decode failure', async () => {
+    vi.stubGlobal('AudioContext', class {});
+    const wavBuffer = new ArrayBuffer(64);
+    mocks.encodeWav.mockResolvedValueOnce(wavBuffer);
+    toggle('dictate'); await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(500);
+    toggle('dictate'); await vi.advanceTimersByTimeAsync(0);
+    expect(mocks.encodeWav).toHaveBeenCalledOnce();
+    expect(api.runTranscription).toHaveBeenLastCalledWith(expect.any(String), wavBuffer, 'audio/wav', expect.any(Number), 'dictate');
+
+    mocks.stop.mockResolvedValueOnce({ buffer: new ArrayBuffer(12), mimeType: 'audio/webm;codecs=opus' });
+    mocks.encodeWav.mockRejectedValueOnce(new Error('decode failed'));
+    toggle('dictate'); await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(500);
+    toggle('dictate'); await vi.advanceTimersByTimeAsync(0);
+    expect(api.runTranscription).toHaveBeenLastCalledWith(expect.any(String), expect.any(ArrayBuffer), 'audio/webm', expect.any(Number), 'dictate');
+  });
+  it('aborts without calling runTranscription when Escape cancels during WAV encoding', async () => {
+    vi.stubGlobal('AudioContext', class {});
+    let resolveWav!: (buf: ArrayBuffer) => void;
+    mocks.encodeWav.mockImplementation(() => new Promise<ArrayBuffer>((resolve) => { resolveWav = resolve; }));
+    toggle('dictate'); await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(500);
+    toggle('dictate'); await vi.advanceTimersByTimeAsync(0);
+    cancel();
+    expect(api.cancelTranscription).toHaveBeenCalledWith(expect.any(String));
+    resolveWav(new ArrayBuffer(64));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.runTranscription).not.toHaveBeenCalled();
+    expect(pill.dataset.state).toBe('idle');
   });
 });

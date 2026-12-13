@@ -53,6 +53,9 @@ const WIDGET_HEIGHT = 90;
 // Hard cap on audio handed over IPC — maxDurationSec is enforced only in the
 // renderer, so the main process must not trust the payload size.
 const MAX_AUDIO_BYTES = RUNTIME.maxAudioBytes;
+const MAX_REQUEST_ID_LENGTH = 64;
+const MAX_PRECANCELLED_IDS = 32;
+const PRECANCELLED_TTL_MS = 60_000;
 
 // Routes the dashboard window may be opened at (must match src/app/shell.tsx).
 const ALLOWED_ROUTES = new Set(['/', '/history', '/dictionary', '/apps', '/settings', '/onboarding']);
@@ -125,8 +128,32 @@ let lastRecoveryAt = 0;
 let hotkeyAckTimer: ReturnType<typeof setTimeout> | undefined;
 let hotkeyStartedAt = 0;
 let transcriptionController: AbortController | null = null;
+let activeRequestId: string | null = null;
 let transcriptionDone: Promise<void> = Promise.resolve();
+const preCancelledRequests = new Map<string, number>();
 let stopPerformanceSampling: () => void = () => undefined;
+
+function isValidRequestId(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= MAX_REQUEST_ID_LENGTH;
+}
+
+function prunePreCancelled(now = Date.now()): void {
+  for (const [id, createdAt] of preCancelledRequests) {
+    if (now - createdAt > PRECANCELLED_TTL_MS) preCancelledRequests.delete(id);
+  }
+}
+
+function rememberPreCancelled(requestId: string): void {
+  const now = Date.now();
+  prunePreCancelled(now);
+  preCancelledRequests.delete(requestId);
+  while (preCancelledRequests.size >= MAX_PRECANCELLED_IDS) {
+    const oldest = preCancelledRequests.keys().next().value;
+    if (oldest === undefined) break;
+    preCancelledRequests.delete(oldest);
+  }
+  preCancelledRequests.set(requestId, now);
+}
 
 function sendToWindow(win: BrowserWindow | null, channel: string, ...args: unknown[]): void {
   if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return;
@@ -149,6 +176,8 @@ function recoverWidget(win: BrowserWindow): void {
   foregroundAtHotkey = Promise.resolve(null);
   clearTimeout(hotkeyAckTimer);
   transcriptionController?.abort();
+  activeRequestId = null;
+  preCancelledRequests.clear();
   setEscapeCancel(false);
   updater?.refreshBusy();
   if (!win.isDestroyed()) win.destroy();
@@ -487,17 +516,27 @@ app.whenReady().then(() => {
     if (!isTrustedRenderer(event.sender, 'widget')) return;
     notify('อัดเสียงไม่สำเร็จ', 'ตรวจสอบสิทธิ์ไมโครโฟนและอุปกรณ์ แล้วลองใหม่');
   });
-  ipcMain.handle('transcription:cancel', async (event) => {
+  ipcMain.handle('transcription:cancel', async (event, requestId?: unknown) => {
     requireRenderer(event, 'widget');
-    transcriptionController?.abort();
-    await transcriptionDone;
+    if (requestId === undefined || requestId === '') {
+      transcriptionController?.abort();
+      await transcriptionDone;
+      return;
+    }
+    if (!isValidRequestId(requestId)) return;
+    if (activeRequestId === requestId) {
+      transcriptionController?.abort();
+      await transcriptionDone;
+      return;
+    }
+    rememberPreCancelled(requestId);
   });
 
   ipcMain.handle(
     'transcription:run',
     async (
       event,
-      payload: { buffer: ArrayBuffer; mimeType: string; durationMs: number; mode?: RecordingMode },
+      payload: { requestId: string; buffer: ArrayBuffer; mimeType: string; durationMs: number; mode?: RecordingMode },
     ) => {
       requireRenderer(event, 'widget');
       if (updater.isInstalling()) return { ok: false as const, error: 'กำลังติดตั้งอัปเดต' };
@@ -505,6 +544,7 @@ app.whenReady().then(() => {
       if (
         typeof payload !== 'object' ||
         payload === null ||
+        !isValidRequestId(payload.requestId) ||
         !(payload.buffer instanceof ArrayBuffer) ||
         typeof payload.mimeType !== 'string' ||
         !['audio/webm', 'audio/webm;codecs=opus', 'audio/wav'].includes(payload.mimeType) ||
@@ -516,11 +556,16 @@ app.whenReady().then(() => {
       ) {
         return { ok: false as const, error: 'invalid transcription payload' };
       }
+      prunePreCancelled();
+      if (preCancelledRequests.delete(payload.requestId)) {
+        return { ok: false as const, error: 'ยกเลิกการทำงานแล้ว' };
+      }
       const settings = getSettings();
       const mode = payload.mode === 'translate' ? 'translate' : 'dictate';
       const controller = new AbortController();
       const sourceWidget = widget;
       transcriptionController = controller;
+      activeRequestId = payload.requestId;
       let finishTranscription!: () => void;
       transcriptionDone = new Promise<void>((resolve) => { finishTranscription = resolve; });
       const assertCurrent = () => {
@@ -605,6 +650,7 @@ app.whenReady().then(() => {
       } finally {
         activeTranscriptions--;
         if (transcriptionController === controller) transcriptionController = null;
+        if (activeRequestId === payload.requestId) activeRequestId = null;
         finishTranscription();
         reportDuration('dictation-total', performance.now() - startedAt);
         updater.refreshBusy();

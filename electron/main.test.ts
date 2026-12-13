@@ -121,10 +121,18 @@ vi.mock('./appProfiles', () => ({ listAppProfiles: () => [], setAppProfiles: vi.
 vi.mock('./dictionary', () => ({ dictionaryPrompt: () => '', applyCorrections: (text: string) => text,
   listDictionaryWords: () => [], setDictionaryWords: vi.fn(), listCorrections: () => [], setCorrections: vi.fn() }));
 
-const payload = () => ({ buffer: new ArrayBuffer(10), mimeType: 'audio/webm', durationMs: 1000 });
+const payload = (overrides: Record<string, unknown> = {}) => ({
+  requestId: 'req-1',
+  buffer: new ArrayBuffer(10),
+  mimeType: 'audio/webm',
+  durationMs: 1000,
+  ...overrides,
+});
 function state(value: string, win = mocks.windows[0]) { mocks.listeners.get('recording:state')?.({ sender: win.webContents }, value); }
 function startHotkey() { mocks.shortcuts.get('Control+Space')?.(); }
-function run() { return mocks.handlers.get('transcription:run')!({ sender: mocks.windows[0].webContents }, payload()); }
+function run(overrides: Record<string, unknown> = {}) {
+  return mocks.handlers.get('transcription:run')!({ sender: mocks.windows[0].webContents }, payload(overrides));
+}
 
 beforeEach(async () => {
   vi.resetModules(); vi.clearAllMocks();
@@ -250,11 +258,22 @@ describe('main dictation integration', () => {
       signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
     }));
     startHotkey(); state('processing');
-    const result = run();
+    const result = run({ requestId: 'req-active' });
     await vi.waitFor(() => expect(mocks.transcribe).toHaveBeenCalledOnce());
-    await mocks.handlers.get('transcription:cancel')!({ sender: mocks.windows[0].webContents });
+    await mocks.handlers.get('transcription:cancel')!({ sender: mocks.windows[0].webContents }, 'req-active');
     expect(await result).toMatchObject({ ok: false, error: 'ยกเลิกการทำงานแล้ว' });
     expect(mocks.paste).not.toHaveBeenCalled(); expect(mocks.addHistory).not.toHaveBeenCalled();
+  });
+  it('aborts immediately when cancel arrives before transcription:run with the same requestId', async () => {
+    startHotkey(); state('processing');
+    await mocks.handlers.get('transcription:cancel')!({ sender: mocks.windows[0].webContents }, 'req-early');
+    expect(await run({ requestId: 'req-early' })).toMatchObject({ ok: false, error: 'ยกเลิกการทำงานแล้ว' });
+    expect(mocks.transcribe).not.toHaveBeenCalled();
+    expect(mocks.addHistory).not.toHaveBeenCalled();
+    expect(mocks.paste).not.toHaveBeenCalled();
+
+    expect(await run({ requestId: 'req-next', mimeType: 'audio/wav' })).toMatchObject({ ok: true, pasted: true });
+    expect(mocks.transcribe).toHaveBeenCalledWith(expect.any(Buffer), 'audio/wav', expect.anything(), '', expect.any(AbortSignal));
   });
   it('aborts on renderer crash and creates a replacement with fresh trusted identity', async () => {
     vi.useFakeTimers();
@@ -299,8 +318,14 @@ describe('main dictation integration', () => {
     await first;
     expect(mocks.transcribe).toHaveBeenCalledOnce();
   });
-  it('rejects invalid duration/audio before making a provider request', async () => {
-    for (const invalid of [{ ...payload(), durationMs: Number.NaN }, { ...payload(), durationMs: -1 }, { ...payload(), mimeType: 'text/html' }]) {
+  it('rejects invalid duration/audio/requestId before making a provider request', async () => {
+    for (const invalid of [
+      { ...payload(), durationMs: Number.NaN },
+      { ...payload(), durationMs: -1 },
+      { ...payload(), mimeType: 'text/html' },
+      { ...payload(), requestId: '' },
+      { ...payload(), requestId: 'x'.repeat(65) },
+    ]) {
       expect(await mocks.handlers.get('transcription:run')!({ sender: mocks.windows[0].webContents }, invalid)).toMatchObject({ ok: false });
     }
     expect(mocks.transcribe).not.toHaveBeenCalled();

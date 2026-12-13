@@ -27,7 +27,7 @@ export interface HistoryStats {
 export type RecordingMode = 'dictate' | 'translate';
 
 const api = {
-  cancelTranscription: (): Promise<void> => ipcRenderer.invoke('transcription:cancel'),
+  cancelTranscription: (requestId?: string): Promise<void> => ipcRenderer.invoke('transcription:cancel', requestId),
   reportRecordingError: (): void => ipcRenderer.send('recording:error'),
   getUpdateStatus: (): Promise<UpdateStatus> => ipcRenderer.invoke('updates:get'),
   checkForUpdates: (): Promise<UpdateStatus> => ipcRenderer.invoke('updates:check'),
@@ -45,12 +45,13 @@ const api = {
     ipcRenderer.invoke('settings:set', partial),
   openMainWindow: (route = '/'): Promise<void> => ipcRenderer.invoke('app:open-main-window', route),
   runTranscription: (
+    requestId: string,
     buffer: ArrayBuffer,
     mimeType: string,
     durationMs: number,
     mode: RecordingMode = 'dictate',
   ): Promise<TranscribeResult> =>
-    ipcRenderer.invoke('transcription:run', { buffer, mimeType, durationMs, mode }),
+    ipcRenderer.invoke('transcription:run', { requestId, buffer, mimeType, durationMs, mode }),
   onToggleRecording: (callback: (mode: RecordingMode) => void) => {
     const listener = (_e: unknown, mode: RecordingMode) => callback(mode ?? 'dictate');
     ipcRenderer.on('hotkey:toggle-recording', listener);
