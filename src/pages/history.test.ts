@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { HistoryEntryCard } from "../components/HistoryEntryCard";
+import { HistoryEntryCard, pickQuickFixText } from "../components/HistoryEntryCard";
 import type { HistoryEntry } from "../types";
 import { canClearHistory, deleteConfirmDescription } from "./history";
 
@@ -31,7 +31,7 @@ describe("HistoryPage helpers", () => {
     expect(deleteConfirmDescription("   ")).toBe("รายการนี้จะถูกลบออกจากประวัติ และกู้คืนไม่ได้");
   });
 
-  it("renders both copy and single-entry delete actions on HistoryEntryCard", () => {
+  it("renders copy, quick-fix, and single-entry delete actions on HistoryEntryCard", () => {
     const html = renderToStaticMarkup(
       createElement(HistoryEntryCard, {
         entry: sampleEntry,
@@ -39,10 +39,22 @@ describe("HistoryPage helpers", () => {
         copied: false,
         onCopy: vi.fn(),
         onDelete: vi.fn(),
+        onQuickFix: vi.fn(),
       }),
     );
+    expect(html).toContain("แก้คำนี้ / เพิ่มคำศัพท์");
     expect(html).toContain('aria-label="คัดลอกข้อความ"');
     expect(html).toContain('aria-label="ลบรายการนี้"');
     expect(html).toContain("5 คำ");
+  });
+
+  it("picks highlighted substring for quick-fix when inside entry text, otherwise falls back to full text", () => {
+    expect(pickQuickFixText("เดี๋ยวพรุ่งนี้เราจะเดโมตัว โอเพ่นพูด เวอร์ชันใหม่", "โอเพ่นพูด")).toBe(
+      "โอเพ่นพูด",
+    );
+    expect(pickQuickFixText("เดี๋ยวพรุ่งนี้เราจะเดโมตัว โอเพ่นพูด เวอร์ชันใหม่", "คำอื่น")).toBe(
+      "เดี๋ยวพรุ่งนี้เราจะเดโมตัว โอเพ่นพูด เวอร์ชันใหม่",
+    );
+    expect(pickQuickFixText("  โอเพ่นพูด  ", "")).toBe("โอเพ่นพูด");
   });
 });

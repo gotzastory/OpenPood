@@ -20,6 +20,7 @@ import { DictionaryPage } from "./dictionary";
 import { HistoryPage } from "./history";
 import { HomePage } from "./home";
 import { SettingsPage } from "./settings";
+import type { DictionaryPrefill } from "../lib/dictionaryHelpers";
 
 type Route = "/" | "/history" | "/dictionary" | "/apps" | "/settings";
 
@@ -119,6 +120,12 @@ export function DashboardPage() {
   };
 
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [dictionaryPrefill, setDictionaryPrefill] = useState<DictionaryPrefill | null>(null);
+
+  const openDictionaryQuickFix = (text: string) => {
+    setDictionaryPrefill({ text, mode: "fix" });
+    location.hash = "/dictionary";
+  };
 
   const onMenuAction = (action: AppMenuAction) => {
     if (action === "toggleSidebar") onToggleSidebar();
@@ -189,9 +196,13 @@ export function DashboardPage() {
           {navigation.route === "/" ? (
             <HomePage key={navigation.refreshKey} />
           ) : navigation.route === "/history" ? (
-            <HistoryPage key={navigation.refreshKey} />
+            <HistoryPage key={navigation.refreshKey} onQuickFix={openDictionaryQuickFix} />
           ) : navigation.route === "/dictionary" ? (
-            <DictionaryPage key={navigation.refreshKey} />
+            <DictionaryPage
+              key={navigation.refreshKey}
+              prefill={dictionaryPrefill}
+              onConsumePrefill={() => setDictionaryPrefill(null)}
+            />
           ) : navigation.route === "/apps" ? (
             <AppsPage key={navigation.refreshKey} />
           ) : (

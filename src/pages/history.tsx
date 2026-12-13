@@ -27,7 +27,7 @@ export function deleteConfirmDescription(text: string): string {
     : "รายการนี้จะถูกลบออกจากประวัติ และกู้คืนไม่ได้";
 }
 
-export function HistoryPage() {
+export function HistoryPage({ onQuickFix }: { onQuickFix?: (text: string) => void } = {}) {
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
   const [historyUnreadable, setHistoryUnreadable] = useState(false);
   const [status, setStatus] = useState("");
@@ -335,6 +335,7 @@ export function HistoryPage() {
                     copied={copiedId === entry.id}
                     onCopy={() => void copyEntry(entry)}
                     onDelete={() => setConfirmAction({ kind: "delete", entry })}
+                    onQuickFix={onQuickFix}
                   />
                 ))}
               </ul>
