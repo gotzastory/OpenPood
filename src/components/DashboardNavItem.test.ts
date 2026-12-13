@@ -26,4 +26,16 @@ describe("DashboardNavItem", () => {
     expect(pressed).toContain('aria-pressed="true"');
     expect(unpressed).toContain('aria-pressed="false"');
   });
+
+  it("keeps label screen-reader-only and hides trailing content when collapsed", () => {
+    const html = renderToStaticMarkup(
+      createElement(DashboardNavItem, {
+        ...base,
+        collapsed: true,
+        trailing: createElement("span", null, "EXTRA"),
+      }),
+    );
+    expect(html).toContain('<span class="sr-only">ธีมมืด</span>');
+    expect(html).not.toContain("EXTRA");
+  });
 });

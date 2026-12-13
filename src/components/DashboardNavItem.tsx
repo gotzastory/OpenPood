@@ -9,6 +9,8 @@ interface DashboardNavItemProps {
   expanded?: boolean;
   controls?: string;
   trailing?: ReactNode;
+  /** Icon-only rail: the label stays for screen readers, the tooltip shows it. */
+  collapsed?: boolean;
   onSelect: () => void;
 }
 
@@ -23,6 +25,7 @@ export function DashboardNavItem({
   expanded,
   controls,
   trailing,
+  collapsed,
   onSelect,
 }: DashboardNavItemProps) {
   return (
@@ -37,8 +40,8 @@ export function DashboardNavItem({
       onClick={onSelect}
     >
       <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: icon }} />
-      <span>{label}</span>
-      {trailing}
+      <span className={collapsed ? "sr-only" : undefined}>{label}</span>
+      {!collapsed && trailing}
     </button>
   );
 }

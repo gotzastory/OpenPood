@@ -1,10 +1,19 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useState } from "react";
 import { AboutDialog } from "../components/AboutDialog";
 import { DashboardNavItem } from "../components/DashboardNavItem";
 import { TitleBar } from "../components/TitleBar";
 import { UsageNavItem } from "../components/UsageNavItem";
 import type { AppMenuAction } from "../lib/appMenu";
 import { icons } from "../lib/icons";
+import {
+  isNarrowWindow,
+  isSidebarCollapsed,
+  readSidebarCollapsed,
+  SIDEBAR_NARROW_QUERY,
+  toggleSidebar,
+  writeSidebarCollapsed,
+  type SidebarState,
+} from "../lib/sidebar";
 import { resolveInitialTheme, THEME_STORAGE_KEY, type Theme } from "../lib/theme";
 import { AppsPage } from "./apps";
 import { DictionaryPage } from "./dictionary";
@@ -13,6 +22,8 @@ import { HomePage } from "./home";
 import { SettingsPage } from "./settings";
 
 type Route = "/" | "/history" | "/dictionary" | "/apps" | "/settings";
+
+const SIDEBAR_ID = "dashboard-sidebar";
 
 const NAV_ITEMS: { route: Route; label: string; icon: string }[] = [
   { route: "/", label: "หน้าหลัก", icon: icons.home },
@@ -63,13 +74,6 @@ export function DashboardPage() {
   }, []);
 
   const [theme, setTheme] = useState<Theme>(resolveInitialTheme);
-  const [aboutOpen, setAboutOpen] = useState(false);
-
-  const onMenuAction = (action: AppMenuAction) => {
-    if (action === "toggleTheme") setTheme((current) => (current === "light" ? "dark" : "light"));
-    else if (action === "about") setAboutOpen(true);
-    else if (action.startsWith("go:")) location.hash = action.slice(3);
-  };
 
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -80,82 +84,120 @@ export function DashboardPage() {
     }
   }, [theme]);
 
+  const [sidebar, setSidebar] = useState<SidebarState>(() => ({
+    stored: readSidebarCollapsed(),
+    narrow: isNarrowWindow(),
+    narrowOpen: false,
+  }));
+  const collapsed = isSidebarCollapsed(sidebar);
+
+  useEffect(() => {
+    const query = window.matchMedia?.(SIDEBAR_NARROW_QUERY);
+    if (!query) return;
+    const sync = () =>
+      setSidebar((current) =>
+        current.narrow === query.matches ? current : { ...current, narrow: query.matches, narrowOpen: false },
+      );
+    query.addEventListener?.("change", sync);
+    window.addEventListener("resize", sync);
+    sync();
+    return () => {
+      query.removeEventListener?.("change", sync);
+      window.removeEventListener("resize", sync);
+    };
+  }, []);
+
+  const onToggleSidebar = () => {
+    setSidebar((current) => {
+      const next = toggleSidebar(current);
+      if (next.stored !== current.stored) writeSidebarCollapsed(next.stored);
+      return next;
+    });
+  };
+  const expandSidebar = () => {
+    if (collapsed) onToggleSidebar();
+  };
+
+  const [aboutOpen, setAboutOpen] = useState(false);
+
+  const onMenuAction = (action: AppMenuAction) => {
+    if (action === "toggleSidebar") onToggleSidebar();
+    else if (action === "toggleTheme") setTheme((current) => (current === "light" ? "dark" : "light"));
+    else if (action === "about") setAboutOpen(true);
+    else if (action.startsWith("go:")) location.hash = action.slice(3);
+  };
+
+  const navItem = (label: string, icon: string, active: boolean, onSelect: () => void, pressed?: boolean) => (
+    <li className={collapsed ? "tooltip tooltip-right" : undefined} data-tip={collapsed ? label : undefined}>
+      <DashboardNavItem
+        label={label}
+        icon={icon}
+        active={active}
+        pressed={pressed}
+        collapsed={collapsed}
+        onSelect={onSelect}
+      />
+    </li>
+  );
+
   return (
     <div className="dashboard-shell flex h-screen flex-col bg-base-200 text-base-content">
       <TitleBar
         menu={{
-          context: { sidebarCollapsed: false, theme, route: navigation.route },
+          context: { sidebarCollapsed: collapsed, theme, route: navigation.route },
           onAction: onMenuAction,
         }}
+        sidebar={{ collapsed, controls: SIDEBAR_ID, onToggle: onToggleSidebar }}
       />
       <div className="flex min-h-0 flex-1">
-      <aside
-        className="flex w-52 shrink-0 flex-col border-r border-base-300 bg-base-100"
-        aria-label="เมนูหลัก"
-      >
-        <div className="px-4 pt-5 pb-4">
-          <span className="brand-logo max-w-full" role="img" aria-label="OpenPood" />
-          <p className="sidebar-tagline text-secondary">พูดให้เป็นข้อความ</p>
-        </div>
-        <ul className="menu menu-vertical w-full flex-1 px-2" aria-label="หน้าหลัก">
-          {NAV_ITEMS.map((item) => (
-            <li key={item.route}>
-              <DashboardNavItem
-                label={item.label}
-                icon={item.icon}
-                active={item.route === navigation.route}
-                onSelect={() => {
+        <aside
+          id={SIDEBAR_ID}
+          className={`dashboard-sidebar flex shrink-0 flex-col border-r border-base-300 bg-base-200 ${collapsed ? "w-18" : "w-60"}`}
+          data-collapsed={collapsed}
+          aria-label="เมนูหลัก"
+        >
+          <ul className="menu menu-vertical w-full flex-1 gap-1 px-3 pt-3" aria-label="หน้าหลัก">
+            {NAV_ITEMS.map((item) => (
+              <Fragment key={item.route}>
+                {navItem(item.label, item.icon, item.route === navigation.route, () => {
                   location.hash = item.route;
-                }}
-              />
-            </li>
-          ))}
-        </ul>
-        <ul className="menu menu-vertical mt-auto w-full border-t border-base-300 px-2 py-2" aria-label="เครื่องมือ">
-          <UsageNavItem key={navigation.refreshKey} />
-          <li>
-            <DashboardNavItem
-              label="ธีมมืด"
-              icon={theme === "light" ? icons.moon : icons.sun}
-              active={false}
-              pressed={theme === "dark"}
-              onSelect={() => {
+                })}
+              </Fragment>
+            ))}
+          </ul>
+          <ul className="menu menu-vertical mt-auto w-full gap-1 px-3 py-3" aria-label="เครื่องมือ">
+            <UsageNavItem key={navigation.refreshKey} collapsed={collapsed} onExpandSidebar={expandSidebar} />
+            {navItem(
+              "ธีมมืด",
+              theme === "light" ? icons.moon : icons.sun,
+              false,
+              () => {
                 setTheme((current) => (current === "light" ? "dark" : "light"));
-              }}
-            />
-          </li>
-          <li>
-            <DashboardNavItem
-              label="การตั้งค่า"
-              icon={icons.settings}
-              active={navigation.route === "/settings"}
-              onSelect={() => {
-                location.hash = "/settings";
-              }}
-            />
-          </li>
-          {/* PR #6 appends DashboardNavItem label="ออกจากโปรแกรม" here.
-              The slot stays in the footer menu and takes no height until that item exists. */}
-          <li id="sidebar-quit-slot" data-slot="quit" hidden />
-        </ul>
-      </aside>
-      <main
-        className="dashboard-scrollbar min-w-0 flex-1 overflow-y-auto px-4 py-5 outline-none lg:px-8 lg:py-8"
-        id="content"
-        tabIndex={-1}
-      >
-        {navigation.route === "/" ? (
-          <HomePage key={navigation.refreshKey} />
-        ) : navigation.route === "/history" ? (
-          <HistoryPage key={navigation.refreshKey} />
-        ) : navigation.route === "/dictionary" ? (
-          <DictionaryPage key={navigation.refreshKey} />
-        ) : navigation.route === "/apps" ? (
-          <AppsPage key={navigation.refreshKey} />
-        ) : (
-          <SettingsPage key={navigation.refreshKey} />
-        )}
-      </main>
+              },
+              theme === "dark",
+            )}
+            {navItem("การตั้งค่า", icons.settings, navigation.route === "/settings", () => {
+              location.hash = "/settings";
+            })}
+          </ul>
+        </aside>
+        <main
+          className="dashboard-scrollbar min-w-0 flex-1 overflow-y-auto px-4 py-5 outline-none lg:px-8 lg:py-8"
+          id="content"
+          tabIndex={-1}
+        >
+          {navigation.route === "/" ? (
+            <HomePage key={navigation.refreshKey} />
+          ) : navigation.route === "/history" ? (
+            <HistoryPage key={navigation.refreshKey} />
+          ) : navigation.route === "/dictionary" ? (
+            <DictionaryPage key={navigation.refreshKey} />
+          ) : navigation.route === "/apps" ? (
+            <AppsPage key={navigation.refreshKey} />
+          ) : (
+            <SettingsPage key={navigation.refreshKey} />
+          )}
+        </main>
       </div>
       {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
     </div>

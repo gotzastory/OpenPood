@@ -6,7 +6,7 @@
 .dashboard-shell .menu {
   --menu-active-bg: transparent;
   --menu-active-fg: var(--color-base-content);
-  --menu-row: 2.75rem;
+  --menu-row: 2.5rem;
   --menu-line: 1.75;
   width: 100%;
   min-width: 0;
@@ -36,7 +36,8 @@
   padding: 0 0.75rem !important;
   position: relative;
   overflow: visible;
-  color: color-mix(in oklab, var(--color-base-content) 65%, var(--color-base-100));
+  /* Quiet sidebar: inactive rows sit back; only the active row is full contrast. */
+  color: color-mix(in oklab, var(--color-base-content) 58%, var(--color-base-200));
   background-color: transparent;
   background-image: none;
   box-shadow: none;
@@ -71,7 +72,7 @@
   background-color: transparent !important;
   background-image: none !important;
   box-shadow: none !important;
-  color: color-mix(in oklab, var(--color-base-content) 85%, var(--color-base-100)) !important;
+  color: color-mix(in oklab, var(--color-base-content) 85%, var(--color-base-200)) !important;
   font-weight: 400 !important;
 }
 .dashboard-shell .menu > li > button.menu-active,
@@ -85,9 +86,9 @@
 .dashboard-shell .menu > li > button.menu-active::before {
   content: "";
   position: absolute;
-  left: 8px;
-  top: 6px;
-  bottom: 6px;
+  left: 6px;
+  top: 12px;
+  bottom: 12px;
   width: 3px;
   border-radius: 999px;
   background: var(--color-primary);
@@ -121,12 +122,81 @@
   outline: 2px solid var(--color-primary) !important;
   outline-offset: 2px;
 }
-.dashboard-shell .sidebar-tagline {
-  margin: 0.75rem 0 0.75rem;
-  padding: 0.2em 0.25rem 0.15em;
-  font-size: 0.875rem;
-  line-height: 1.7;
-  overflow: visible;
+/* Sidebar rail (72px, title-bar button or narrow window): icons only, at the same x/y as
+   the open sidebar so toggling never shifts them; labels stay as sr-only text and tooltips. */
+.dashboard-sidebar {
+  transition: width 150ms ease;
+}
+.dashboard-sidebar .menu > li.tooltip {
+  display: block;
+}
+.dashboard-sidebar .menu > li.tooltip::before {
+  z-index: 30;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-sidebar { transition: none; }
+}
+/* Credit card (Figma S2): ~72px, label + provider on top, bold 16px amount below.
+   !important beats daisyUI's menu-item padding/hover on the li's direct child. */
+.dashboard-sidebar .menu > li > .sidebar-credit-wrap {
+  display: block !important;
+  padding: 0 !important;
+  margin-bottom: 12px;
+  background: transparent !important;
+  box-shadow: none !important;
+  cursor: default;
+}
+.sidebar-credit-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--color-base-300);
+  border-radius: 10px;
+  background-color: var(--color-base-100);
+  color: var(--color-base-content);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease;
+}
+.sidebar-credit-card:hover {
+  border-color: color-mix(in oklab, var(--color-primary) 45%, var(--color-base-300));
+}
+.sidebar-credit-card:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.sidebar-credit-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: color-mix(in oklab, var(--color-base-content) 65%, transparent);
+}
+.sidebar-credit-icon {
+  display: flex;
+  flex: none;
+}
+.sidebar-credit-icon svg {
+  width: 16px;
+  height: 16px;
+}
+.sidebar-credit-provider {
+  margin-left: auto;
+  flex: none;
+  color: var(--color-accent-content);
+}
+.sidebar-credit-amount {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-credit-card { transition: none; }
 }
 .dashboard-shell tbody tr:hover,
 .dashboard-shell .list > .list-row:hover {
@@ -140,17 +210,6 @@
 .dashboard-shell fieldset.fieldset {
   padding: 0.85rem 1rem 1rem;
   overflow: visible;
-}
-#sidebar-quit-slot {
-  display: none;
-  height: 0;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  background: none;
-  opacity: 0;
 }
 .dashboard-shell ::selection {
   background: color-mix(in oklab, var(--color-primary) 28%, transparent);

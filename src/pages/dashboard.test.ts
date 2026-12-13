@@ -38,14 +38,13 @@ describe("resolveInitialTheme", () => {
     expect(resolveInitialTheme()).toBe("light");
   });
 
-  it("keeps a vertical menu and reserves the quit slot without adding quit", () => {
+  it("keeps a vertical menu without quit slot", () => {
     vi.stubGlobal("location", { hash: "#/history" });
     vi.stubGlobal("localStorage", { getItem: () => "light", setItem: () => {} });
     vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) });
     const html = renderToStaticMarkup(createElement(DashboardPage));
     expect(html).toContain("menu menu-vertical");
-    expect(html).toContain('id="sidebar-quit-slot"');
-    expect(html).toContain('data-slot="quit"');
+    expect(html).not.toContain('id="sidebar-quit-slot"');
     expect(html).toContain("หน้าหลัก");
     expect(html).toContain("ประวัติการถอดเสียง");
     expect(html).toContain("คำศัพท์");
@@ -54,6 +53,34 @@ describe("resolveInitialTheme", () => {
     expect(html).toContain("ธีมมืด");
     expect(html).not.toContain("ออกจากโปรแกรม");
     expect(html).not.toContain("quitApp");
+  });
+
+  it("renders the custom title bar with window buttons, app menu, and sidebar toggle", () => {
+    vi.stubGlobal("location", { hash: "#/" });
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) });
+    const html = renderToStaticMarkup(createElement(DashboardPage));
+    expect(html).toContain('class="titlebar"');
+    expect(html).toContain('aria-label="ย่อหน้าต่าง"');
+    expect(html).toContain('aria-label="ขยายหน้าต่าง"');
+    expect(html).toContain('aria-label="ปิดหน้าต่าง (ซ่อนไปที่ถาดระบบ)"');
+    expect(html).toContain('aria-label="เมนูโปรแกรม"');
+    expect(html).toContain('aria-haspopup="menu"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('data-collapsed="false"');
+    expect(html).toContain('aria-label="ยุบแถบด้านข้าง"');
+    expect(html).toContain('aria-controls="dashboard-sidebar"');
+  });
+
+  it("starts as an icon rail in a narrow window, labels kept for screen readers", () => {
+    vi.stubGlobal("location", { hash: "#/" });
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: true }) });
+    const html = renderToStaticMarkup(createElement(DashboardPage));
+    expect(html).toContain('data-collapsed="true"');
+    expect(html).toContain('data-tip="หน้าหลัก"');
+    expect(html).toContain('<span class="sr-only">หน้าหลัก</span>');
+    expect(html).not.toContain("พูดให้เป็นข้อความ");
   });
 
   it("falls back to the OS preference when storage throws", () => {
