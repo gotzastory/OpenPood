@@ -27,7 +27,12 @@ import {
   FIELD_SELECT,
 } from "../lib/uiClasses";
 
-type ProviderKey = "openai" | "openrouter" | "gemini" | "elevenlabs" | "custom";
+export type ProviderKey = "openai" | "openrouter" | "gemini" | "elevenlabs" | "custom";
+
+/** API Base URL is auto-filled for built-in providers and only shown when Custom is selected. */
+export function shouldShowApiBaseUrl(provider: ProviderKey): boolean {
+  return provider === "custom";
+}
 
 export type SettingsForm = Pick<
   AppSettings,
@@ -399,22 +404,18 @@ export function SettingsPage() {
             <p id="settings-api-key-hint" className="text-xs text-secondary">
               คีย์ที่บันทึกไว้จะไม่ถูกส่งกลับมาแสดงในฟอร์ม
             </p>
-            <label className={FIELD_LABEL} htmlFor="settings-base-url">API Base URL</label>
-            {/* Read-only (not disabled) for a preset provider: it looks like a normal
-                field and can still be selected and copied; the hint says why it is locked. */}
-            <input
-              id="settings-base-url"
-              className={FIELD_INPUT}
-              type="text"
-              value={form.apiBaseUrl}
-              readOnly={provider !== "custom"}
-              aria-describedby={provider !== "custom" ? "settings-base-url-hint" : undefined}
-              onChange={(event) => update("apiBaseUrl", event.target.value)}
-            />
-            {provider !== "custom" && (
-              <p id="settings-base-url-hint" className="text-xs text-secondary">
-                ล็อกตามผู้ให้บริการ · เลือก “กำหนดเอง” เพื่อแก้ไข
-              </p>
+            {shouldShowApiBaseUrl(provider) && (
+              <>
+                <label className={FIELD_LABEL} htmlFor="settings-base-url">API Base URL</label>
+                <input
+                  id="settings-base-url"
+                  className={FIELD_INPUT}
+                  type="text"
+                  value={form.apiBaseUrl}
+                  placeholder="https://api.example.com/v1"
+                  onChange={(event) => update("apiBaseUrl", event.target.value)}
+                />
+              </>
             )}
             <div className="mt-1 flex items-center justify-between gap-2">
               <label className={FIELD_LABEL} htmlFor="settings-model">Model</label>

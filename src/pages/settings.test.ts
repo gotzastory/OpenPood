@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { updateSubtitle, versionLabel } from "../components/UpdatePanel";
-import { isSettingsDirty, saveErrorMessage, type SettingsForm } from "./settings";
+import {
+  isSettingsDirty,
+  saveErrorMessage,
+  shouldShowApiBaseUrl,
+  type SettingsForm,
+} from "./settings";
 
 describe("saveErrorMessage", () => {
   it("keeps a Thai validation message from the main process", () => {
@@ -85,6 +90,14 @@ describe("OpenRouter model presets and mergeModelOptions", async () => {
         multimodalAudioModels: [{ id: "thinkingmachines/inkling", name: "Inkling" }],
       }),
     ).toBe(true);
+  });
+
+  it("hides API Base URL for preset providers and shows it only for custom", () => {
+    expect(shouldShowApiBaseUrl("openrouter")).toBe(false);
+    expect(shouldShowApiBaseUrl("openai")).toBe(false);
+    expect(shouldShowApiBaseUrl("gemini")).toBe(false);
+    expect(shouldShowApiBaseUrl("elevenlabs")).toBe(false);
+    expect(shouldShowApiBaseUrl("custom")).toBe(true);
   });
 
   it("merges live OpenRouter models without duplicating presets or overriding labels", () => {
