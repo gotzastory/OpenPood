@@ -11,6 +11,12 @@ export function acceleratorFromEvent(e: KeyboardEvent): string | null {
   return parts.join("+");
 }
 
+/** Keycap text for one saved accelerator part. Display only: the saved value keeps "Control". */
+export function keycapLabel(key: string): string {
+  const trimmed = key.trim();
+  return trimmed === "Control" ? "Ctrl" : trimmed;
+}
+
 function acceleratorKeyFromCode(code: string, key: string): string {
   if (code.startsWith("Key")) return code.slice(3);
   if (code.startsWith("Digit")) return code.slice(5);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { acceleratorFromEvent } from "../lib/hotkey";
+import { acceleratorFromEvent, keycapLabel } from "../lib/hotkey";
 import { BTN, BTN_PRIMARY } from "../lib/uiClasses";
 
 export function HotkeyBadges({ hotkey }: { hotkey: string }) {
@@ -7,7 +7,7 @@ export function HotkeyBadges({ hotkey }: { hotkey: string }) {
     <>
       {hotkey.split("+").map((key, index) => (
         <kbd key={`${key}:${index}`} className="kbd kbd-sm">
-          {key.trim()}
+          {keycapLabel(key)}
         </kbd>
       ))}
     </>

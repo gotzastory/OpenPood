@@ -63,11 +63,28 @@ export const icons = {
   ),
   moon: icon('<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>'),
   check: icon('<path d="M20 6 9 17l-5-5"/>'),
+  keyboard: icon(
+    '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M9 15h6"/>',
+  ),
+  chevronLeft: icon('<path d="m15 18-6-6 6-6"/>'),
+  chevronRight: icon('<path d="m9 18 6-6-6-6"/>'),
+  arrowRight: icon('<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>'),
   trash: icon(
     '<path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>',
   ),
+  download: icon(
+    '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  ),
+  panelLeft: icon('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>'),
   x: icon('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'),
+  eye: icon(
+    '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  ),
+  eyeOff: icon(
+    '<path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c6.5 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M6.6 6.6A18.4 18.4 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M14.1 14.1a3 3 0 1 1-4.2-4.2"/><path d="m2 2 20 20"/>',
+  ),
   plus: icon('<path d="M12 5v14"/><path d="M5 12h14"/>'),
+  search: icon('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
   logo: icon(
     '<circle cx="12" cy="12" r="10" fill="currentColor" stroke="none" opacity="0.12"/><rect x="7" y="10" width="2" height="4" rx="1"/><rect x="11" y="7" width="2" height="10" rx="1"/><rect x="15" y="9" width="2" height="6" rx="1"/>',
   ),
