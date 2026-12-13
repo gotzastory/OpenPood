@@ -36,8 +36,8 @@
   padding: 0 0.75rem !important;
   position: relative;
   overflow: visible;
-  /* Quiet sidebar: inactive rows sit back; only the active row is full contrast. */
-  color: color-mix(in oklab, var(--color-base-content) 58%, var(--color-base-200));
+  /* Quiet sidebar: inactive rows stay WCAG AA readable (>=5.5:1) in both themes; only active is full contrast. */
+  color: color-mix(in oklab, var(--color-base-content) 68%, var(--color-base-200));
   background-color: transparent;
   background-image: none;
   box-shadow: none;

@@ -76,4 +76,12 @@ describe('settings security and atomic saves', () => {
     expect(() => config.setSettings({ model: 'changed' })).toThrow();
     expect(config.getSettings().model).not.toBe('changed');
   });
+  it('defaults fresh installs to OpenRouter MAI-Transcribe 2.5 and Gemini 2.5 Flash Lite', async () => {
+    const config = await import('./config');
+    expect(config.getSettings()).toMatchObject({
+      apiBaseUrl: 'https://openrouter.ai/api/v1',
+      model: 'microsoft/mai-transcribe-2.5',
+      chatModel: 'google/gemini-2.5-flash-lite',
+    });
+  });
 });

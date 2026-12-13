@@ -2,6 +2,7 @@ import Store from 'electron-store';
 import { safeStorage } from 'electron';
 import { STORE_DIRECTORY } from './storage';
 import { RUNTIME } from '../src/lib/runtimeConfig';
+import { OPENROUTER_MODELS, PROVIDER_DEFAULTS } from '../src/lib/transcriptionModels';
 
 export interface AppSettings {
   apiKey: string;
@@ -29,10 +30,10 @@ type StoredSettings = Omit<AppSettings, 'apiKey'> & { apiKeyEncrypted: string };
 
 const defaults: StoredSettings = {
   apiKeyEncrypted: '',
-  // Recommended stack: OpenRouter + Whisper Large V3 Turbo (STT) +
-  // Gemini 3.5 Flash Lite (polish / translate).
-  apiBaseUrl: 'https://openrouter.ai/api/v1',
-  model: 'openai/whisper-large-v3-turbo',
+  // Recommended stack: OpenRouter + MAI-Transcribe 2.5 (STT) +
+  // Gemini 2.5 Flash Lite (polish / translate).
+  apiBaseUrl: PROVIDER_DEFAULTS.openrouter.baseUrl,
+  model: OPENROUTER_MODELS[0].id,
   hotkey: 'Control+Space',
   language: '',
   micDeviceId: '',
@@ -42,7 +43,7 @@ const defaults: StoredSettings = {
   onboardingCompleted: false,
   stripFillersEnabled: true,
   aiPolishEnabled: false,
-  chatModel: 'google/gemini-3.5-flash-lite',
+  chatModel: PROVIDER_DEFAULTS.openrouter.chatModel,
   translateHotkey: 'Control+Alt+T',
   translateTargetLang: 'en',
   saveHistory: true,

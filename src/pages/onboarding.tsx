@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { createRoot } from "react-dom/client";
 import { TitleBar } from "../components/TitleBar";
-import { ELEVENLABS_API_BASE, ELEVENLABS_DEFAULT_MODEL, isElevenLabsProvider } from "../lib/elevenlabs";
+import { ELEVENLABS_DEFAULT_MODEL, isElevenLabsProvider } from "../lib/elevenlabs";
+import {
+  GEMINI_MODELS,
+  OPENAI_MODELS,
+  OPENROUTER_MODELS,
+  PROVIDER_DEFAULTS,
+} from "../lib/transcriptionModels";
 import { resolveInitialTheme } from "../lib/theme";
 import { MIC_PERMISSION_HINT, micOptions, useMicDevices, type MicDeviceList } from "../lib/micDevices";
 
@@ -17,39 +23,32 @@ const PROVIDERS: ProviderPreset[] = [
   {
     key: "openrouter",
     name: "OpenRouter (แนะนำ)",
-    sub: "gemini-3.5-transcribe · gemini-3.5-flash-lite",
-    baseUrl: "https://openrouter.ai/api/v1",
-    model: "google/gemini-3.5-transcribe",
+    sub: "mai-transcribe-2.5 · gemini-2.5-flash-lite",
+    baseUrl: PROVIDER_DEFAULTS.openrouter.baseUrl,
+    model: OPENROUTER_MODELS[0].id,
   },
   {
     key: "gemini",
     name: "Gemini (Google AI Studio)",
     sub: "aistudio.google.com · gemini-3.5-flash",
-    baseUrl: "https://generativelanguage.googleapis.com/v1beta",
-    model: "gemini-3.5-flash",
+    baseUrl: PROVIDER_DEFAULTS.gemini.baseUrl,
+    model: GEMINI_MODELS[0].id,
   },
   {
     key: "openai",
     name: "OpenAI",
     sub: "api.openai.com · whisper-1",
-    baseUrl: "https://api.openai.com/v1",
-    model: "whisper-1",
+    baseUrl: PROVIDER_DEFAULTS.openai.baseUrl,
+    model: OPENAI_MODELS[0].id,
   },
   {
     key: "elevenlabs",
     name: "ElevenLabs",
     sub: "Scribe v2 · ถอดเสียงเท่านั้น",
-    baseUrl: ELEVENLABS_API_BASE,
+    baseUrl: PROVIDER_DEFAULTS.elevenlabs.baseUrl,
     model: ELEVENLABS_DEFAULT_MODEL,
   },
 ];
-
-const CHAT_MODEL_BY_PROVIDER: Record<ProviderPreset["key"], string> = {
-  elevenlabs: "",
-  openrouter: "google/gemini-3.5-flash-lite",
-  gemini: "gemini-3.5-flash-lite",
-  openai: "gpt-4o-mini",
-};
 
 const TOTAL_STEPS = 5;
 const STEP_LABELS = ["ต้อนรับ", "ผู้ให้บริการ", "ไมโครโฟน", "ปุ่มลัด", "ทดสอบ"];
@@ -358,7 +357,7 @@ export function OnboardingPage() {
                     : {}),
                   apiBaseUrl: provider.baseUrl,
                   model: provider.model,
-                  chatModel: CHAT_MODEL_BY_PROVIDER[state.provider],
+                  chatModel: PROVIDER_DEFAULTS[state.provider].chatModel,
                   ...(state.provider === "elevenlabs" ? { aiPolishEnabled: false } : {}),
                   micDeviceId: state.micDeviceId,
                   hotkey: state.hotkey.trim() || "Control+Space",
