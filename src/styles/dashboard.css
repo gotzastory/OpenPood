@@ -342,3 +342,43 @@
   right: 0;
   font-size: 0.75rem;
 }
+
+/* Home (Figma Desktop 01): mic orb in the hero, hover on recent rows. */
+.home-orb {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 104px;
+  height: 104px;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: var(--color-primary-content);
+  box-shadow:
+    0 0 0 6px color-mix(in oklab, var(--color-primary) 22%, transparent),
+    0 12px 32px color-mix(in oklab, var(--color-primary) 30%, transparent);
+}
+.home-orb .icon {
+  width: 44px;
+  height: 44px;
+  stroke-width: 1.6;
+}
+.home-recent-row:hover {
+  background-color: color-mix(in oklab, var(--color-base-content) 4%, transparent);
+}
+
+/* Home mode cards: identical at rest (neither mode is "selected"); hover and
+   keyboard focus on the card's button tint the border, focus adds a ring. */
+.home-mode-card {
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.home-mode-card:hover {
+  border-color: color-mix(in oklab, var(--color-primary) 45%, var(--color-base-300));
+}
+.home-mode-card:has(:focus-visible) {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-primary) 22%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-mode-card { transition: none; }
+}
