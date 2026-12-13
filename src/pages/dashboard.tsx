@@ -2,6 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useState } from "react";
 import { AboutDialog } from "../components/AboutDialog";
 import { DashboardNavItem } from "../components/DashboardNavItem";
 import { TitleBar } from "../components/TitleBar";
+import { UpdateNavItem } from "../components/UpdateNavItem";
 import { UsageNavItem } from "../components/UsageNavItem";
 import type { AppMenuAction } from "../lib/appMenu";
 import { icons } from "../lib/icons";
@@ -173,6 +174,7 @@ export function DashboardPage() {
             ))}
           </ul>
           <ul className="menu menu-vertical mt-auto w-full gap-1 px-3 py-3" aria-label="เครื่องมือ">
+            <UpdateNavItem collapsed={collapsed} />
             <UsageNavItem key={navigation.refreshKey} collapsed={collapsed} onExpandSidebar={expandSidebar} />
             {navItem(
               "ธีมมืด",
