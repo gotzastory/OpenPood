@@ -291,14 +291,19 @@ function createMainWindow(route: string) {
     height: 720,
     minWidth: 760,
     minHeight: 520,
+    frame: false,
+    resizable: true,
     title: 'OpenPood',
     icon: path.join(BRAND_ASSET_DIRECTORY, 'openpood.ico'),
     webPreferences: { ...windowPreferences },
   });
   hardenWindow(mainWindow);
-  void mainWindow.loadURL(url).catch(() => notify('เปิดแอปไม่สำเร็จ', 'กรุณาปิดหน้าต่างแล้วเปิดใหม่จาก tray'));
-  mainWindow.on('closed', () => {
-    mainWindow = null;
+  const win = mainWindow;
+  win.on('maximize', () => sendToWindow(win, 'window:maximized-changed', true));
+  win.on('unmaximize', () => sendToWindow(win, 'window:maximized-changed', false));
+  void win.loadURL(url).catch(() => notify('เปิดแอปไม่สำเร็จ', 'กรุณาปิดหน้าต่างแล้วเปิดใหม่จาก tray'));
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null;
   });
 }
 
@@ -657,6 +662,25 @@ app.whenReady().then(() => {
   ipcMain.handle('appProfiles:set', (event, profiles: unknown) => {
     requireRenderer(event, 'main');
     return setAppProfiles(profiles);
+  });
+
+  ipcMain.handle('window:minimize', (event) => {
+    requireRenderer(event, 'main');
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.minimize();
+  });
+  ipcMain.handle('window:toggle-maximize', (event) => {
+    requireRenderer(event, 'main');
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (mainWindow.isMaximized()) mainWindow.unmaximize();
+    else mainWindow.maximize();
+  });
+  ipcMain.handle('window:close', (event) => {
+    requireRenderer(event, 'main');
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
+  });
+  ipcMain.handle('window:is-maximized', (event) => {
+    requireRenderer(event, 'main');
+    return Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isMaximized());
   });
 
   app.on('activate', () => {

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { DashboardNavItem } from "../components/DashboardNavItem";
+import { TitleBar } from "../components/TitleBar";
 import { UsageNavItem } from "../components/UsageNavItem";
 import { icons } from "../lib/icons";
 import { resolveInitialTheme, THEME_STORAGE_KEY, type Theme } from "../lib/theme";
@@ -71,7 +72,9 @@ export function DashboardPage() {
   }, [theme]);
 
   return (
-    <div className="dashboard-shell flex h-screen bg-base-200 text-base-content">
+    <div className="dashboard-shell flex h-screen flex-col bg-base-200 text-base-content">
+      <TitleBar />
+      <div className="flex min-h-0 flex-1">
       <aside
         className="flex w-52 shrink-0 flex-col border-r border-base-300 bg-base-100"
         aria-label="เมนูหลัก"
@@ -139,6 +142,7 @@ export function DashboardPage() {
           <SettingsPage key={navigation.refreshKey} />
         )}
       </main>
+      </div>
     </div>
   );
 }

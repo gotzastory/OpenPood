@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { createRoot } from "react-dom/client";
+import { TitleBar } from "../components/TitleBar";
 import { ELEVENLABS_API_BASE, ELEVENLABS_DEFAULT_MODEL, isElevenLabsProvider } from "../lib/elevenlabs";
 import { resolveInitialTheme } from "../lib/theme";
 import { MIC_PERMISSION_HINT, micOptions, useMicDevices, type MicDeviceList } from "../lib/micDevices";
@@ -678,5 +679,14 @@ export function mountOnboarding(root: HTMLElement) {
   // Match the dashboard: apply the saved (or OS) theme explicitly so
   // `:root[data-theme="dark"]` rules, such as the dark card hover, take effect.
   document.documentElement.dataset.theme = resolveInitialTheme();
-  createRoot(root).render(<OnboardingPage />);
+  // Onboarding opens in the main window, which has no system frame: keep the
+  // custom title bar (without the sidebar button) so the window can move and close.
+  createRoot(root).render(
+    <div className="flex h-full flex-col">
+      <TitleBar />
+      <div className="min-h-0 flex-1">
+        <OnboardingPage />
+      </div>
+    </div>,
+  );
 }

@@ -79,6 +79,14 @@ export interface AppProfile {
   tone: string;
 }
 
+export interface WindowControlsApi {
+  minimize(): Promise<void>;
+  toggleMaximize(): Promise<void>;
+  close(): Promise<void>;
+  isMaximized(): Promise<boolean>;
+  onMaximizedChanged(callback: (maximized: boolean) => void): () => void;
+}
+
 interface TypelessApi {
   cancelTranscription(): Promise<void>;
   reportRecordingError(): void;
@@ -114,6 +122,7 @@ interface TypelessApi {
   setCorrections(rules: CorrectionRule[]): Promise<CorrectionRule[]>;
   listAppProfiles(): Promise<AppProfile[]>;
   setAppProfiles(profiles: AppProfile[]): Promise<AppProfile[]>;
+  windowControls: WindowControlsApi;
 }
 
 declare global {

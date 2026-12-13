@@ -92,6 +92,17 @@ const api = {
   listAppProfiles: (): Promise<AppProfile[]> => ipcRenderer.invoke('appProfiles:list'),
   setAppProfiles: (profiles: AppProfile[]): Promise<AppProfile[]> =>
     ipcRenderer.invoke('appProfiles:set', profiles),
+  windowControls: {
+    minimize: (): Promise<void> => ipcRenderer.invoke('window:minimize'),
+    toggleMaximize: (): Promise<void> => ipcRenderer.invoke('window:toggle-maximize'),
+    close: (): Promise<void> => ipcRenderer.invoke('window:close'),
+    isMaximized: (): Promise<boolean> => ipcRenderer.invoke('window:is-maximized'),
+    onMaximizedChanged: (callback: (maximized: boolean) => void) => {
+      const listener = (_event: unknown, maximized: boolean) => callback(Boolean(maximized));
+      ipcRenderer.on('window:maximized-changed', listener);
+      return () => ipcRenderer.removeListener('window:maximized-changed', listener);
+    },
+  },
 };
 
 contextBridge.exposeInMainWorld('typeless', api);

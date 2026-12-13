@@ -1,0 +1,112 @@
+/* Custom title bar for frameless Electron window. Theme tokens come from theme.css,
+   which both the dashboard and onboarding stylesheets load. */
+.titlebar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 40px;
+  background: var(--color-base-200);
+  border-bottom: 1px solid var(--color-base-300);
+  color: var(--color-base-content);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-app-region: drag;
+}
+.titlebar > * {
+  transition: opacity 120ms ease;
+}
+/* Window not active: logo, name and icons at half strength; the strip keeps its colour. */
+.titlebar[data-active="false"] > * {
+  opacity: 0.5;
+}
+.titlebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 4px;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--color-secondary);
+  white-space: nowrap;
+}
+.titlebar-brand-solo {
+  padding-left: 12px;
+}
+.titlebar-brand img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+.titlebar-drag {
+  flex: 1;
+  align-self: stretch;
+}
+.titlebar-controls {
+  display: flex;
+  align-self: stretch;
+}
+.titlebar-btn {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-base-content);
+  cursor: default;
+  outline: none;
+  -webkit-app-region: no-drag;
+}
+.titlebar-glyph {
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.titlebar-menu {
+  width: 40px;
+  color: var(--color-secondary);
+}
+.titlebar-sidebar .icon {
+  width: 16px;
+  height: 16px;
+}
+.titlebar-ctl {
+  width: 46px;
+}
+.titlebar-btn:hover {
+  background: color-mix(in oklab, var(--color-base-content) 8%, transparent);
+  color: var(--color-base-content);
+}
+.titlebar-btn:active {
+  background: color-mix(in oklab, var(--color-base-content) 14%, transparent);
+}
+.titlebar-close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+.titlebar-close:active {
+  background: #a82418;
+  color: #fff;
+}
+.titlebar-btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+.titlebar-menu[data-open="true"] {
+  background: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+  color: var(--color-base-content);
+}
+@media (prefers-reduced-motion: reduce) {
+  .titlebar > * { transition: none; }
+}
+
+/* Reserved layer style for the portalled AppMenu added in C03. */
+.app-menu-layer {
+  position: fixed;
+  top: 40px;
+  left: 8px;
+  z-index: 60;
+  -webkit-app-region: no-drag;
+}

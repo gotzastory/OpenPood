@@ -5,11 +5,22 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { RUNTIME } from '../src/lib/runtimeConfig';
 
 type TestWindow = EventEmitter & {
-  options?: { webPreferences?: { preload?: string; sandbox?: boolean; contextIsolation?: boolean; nodeIntegration?: boolean } };
+  options?: {
+    frame?: boolean;
+    minWidth?: number;
+    minHeight?: number;
+    resizable?: boolean;
+    webPreferences?: { preload?: string; sandbox?: boolean; contextIsolation?: boolean; nodeIntegration?: boolean };
+  };
   webContents: EventEmitter & { send: ReturnType<typeof vi.fn>; setWindowOpenHandler: ReturnType<typeof vi.fn>; getURL: ReturnType<typeof vi.fn> };
   destroy: () => void;
   loadURL: ReturnType<typeof vi.fn>;
   isMinimized: ReturnType<typeof vi.fn>;
+  isMaximized: ReturnType<typeof vi.fn>;
+  minimize: ReturnType<typeof vi.fn>;
+  maximize: ReturnType<typeof vi.fn>;
+  unmaximize: ReturnType<typeof vi.fn>;
+  close: ReturnType<typeof vi.fn>;
   restore: ReturnType<typeof vi.fn>;
   show: ReturnType<typeof vi.fn>;
   reload: ReturnType<typeof vi.fn>;
@@ -36,7 +47,13 @@ vi.mock('electron', async () => {
     constructor(options?: TestWindow['options']) { super(); this.options = options; mocks.windows.push(this as unknown as TestWindow); }
     setAlwaysOnTop() {} setVisibleOnAllWorkspaces() {} setIgnoreMouseEvents() {} setPosition() {} focus() {}
     loadURL = vi.fn(() => Promise.resolve());
-    isMinimized = vi.fn(() => false); restore = vi.fn(); show = vi.fn();
+    isMinimized = vi.fn(() => false);
+    isMaximized = vi.fn(() => false);
+    minimize = vi.fn();
+    maximize = vi.fn();
+    unmaximize = vi.fn();
+    close = vi.fn(() => { this.destroy(); });
+    restore = vi.fn(); show = vi.fn();
     reload = vi.fn();
     loadFile() { return Promise.resolve(); }
     isDestroyed() { return this.destroyed; }
@@ -281,5 +298,36 @@ describe('main dictation integration', () => {
     expect(mocks.setSettings).toHaveBeenLastCalledWith({ hotkey: 'Control+Space', translateHotkey: 'Control+Alt+T' });
     expect(mocks.shortcuts.has('Control+Space')).toBe(true);
     expect(mocks.shortcuts.has('Escape')).toBe(true);
+  });
+  it('creates a frameless resizable main window and exposes guarded window control IPC', async () => {
+    mocks.appEvents.get('second-instance')?.();
+    await Promise.resolve();
+    const widget = mocks.windows[0];
+    const main = mocks.windows[1];
+    expect(main.options).toMatchObject({ frame: false, minWidth: 760, minHeight: 520, resizable: true });
+
+    for (const channel of ['window:minimize', 'window:toggle-maximize', 'window:close', 'window:is-maximized']) {
+      expect(() => mocks.handlers.get(channel)!({ sender: widget.webContents })).toThrow('unauthorized renderer');
+    }
+
+    mocks.handlers.get('window:minimize')!({ sender: main.webContents });
+    expect(main.minimize).toHaveBeenCalledOnce();
+
+    expect(mocks.handlers.get('window:is-maximized')!({ sender: main.webContents })).toBe(false);
+    mocks.handlers.get('window:toggle-maximize')!({ sender: main.webContents });
+    expect(main.maximize).toHaveBeenCalledOnce();
+
+    main.isMaximized.mockReturnValue(true);
+    expect(mocks.handlers.get('window:is-maximized')!({ sender: main.webContents })).toBe(true);
+    mocks.handlers.get('window:toggle-maximize')!({ sender: main.webContents });
+    expect(main.unmaximize).toHaveBeenCalledOnce();
+
+    main.emit('maximize');
+    expect(main.webContents.send).toHaveBeenCalledWith('window:maximized-changed', true);
+    main.emit('unmaximize');
+    expect(main.webContents.send).toHaveBeenCalledWith('window:maximized-changed', false);
+
+    mocks.handlers.get('window:close')!({ sender: main.webContents });
+    expect(main.close).toHaveBeenCalledOnce();
   });
 });
