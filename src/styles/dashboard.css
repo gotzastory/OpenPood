@@ -382,6 +382,30 @@
     line-height: 1.4;
   }
 
+  .dashboard-shell .dictionary-search {
+    height: 2.375rem;
+    min-height: 2.375rem;
+    border-radius: 0.5rem;
+    background-color: var(--color-base-100);
+  }
+  .dashboard-shell .dictionary-search > input {
+    min-width: 0;
+  }
+  .dashboard-shell .dictionary-search > input:focus-visible {
+    outline: none;
+  }
+  .dashboard-shell .dictionary-search > input::-webkit-search-cancel-button {
+    display: none;
+  }
+  .dashboard-shell .dictionary-search:focus-within {
+    border-color: var(--color-primary);
+    outline: 2px solid color-mix(in oklab, var(--color-primary) 28%, transparent);
+    outline-offset: 0;
+  }
+  .dictionary-entry:hover {
+    border-color: color-mix(in oklab, var(--color-primary) 40%, var(--color-base-300));
+  }
+
   .icon {
     width: 18px;
     height: 18px;

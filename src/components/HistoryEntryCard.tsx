@@ -68,6 +68,7 @@ export function HistoryEntryCard({
             className="btn btn-ghost btn-sm shrink-0 gap-1.5 text-primary hover:bg-primary/10"
             disabled={!entry.text.trim()}
             title="แก้คำเพี้ยนหรือเพิ่มเข้าคำศัพท์ (ไฮไลต์คำก่อนกดเพื่อดึงเฉพาะคำนั้น)"
+            onMouseDown={(event) => event.preventDefault()}
             onClick={handleQuickFix}
           >
             <Icon svg={icons.edit} />

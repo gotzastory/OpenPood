@@ -15,7 +15,7 @@ import {
   type UnifiedDictionaryItem,
 } from "../lib/dictionaryHelpers";
 import { icons } from "../lib/icons";
-import { PAGE_TITLE } from "../lib/uiClasses";
+import { BTN_PRIMARY, EMPTY_STATE, PAGE_TITLE } from "../lib/uiClasses";
 import type { AppSettings, CorrectionRule, OpenRouterCatalog } from "../types";
 
 // User-facing messages stay in Thai; the raw error (often an English IPC
@@ -283,12 +283,13 @@ export function DictionaryPage({
 
   const wordCount = words?.length ?? 0;
   const overRecommendedWords = wordCount > RECOMMENDED_MAX_WORDS;
+  const hasActiveFilter = filter !== "all" || query.trim().length > 0;
 
   return (
     <div className="mx-auto max-w-4xl">
-      <header className="mb-4">
+      <header className="mb-6">
         <h1 className={PAGE_TITLE}>คำศัพท์</h1>
-        <p className="mt-1 max-w-2xl text-sm leading-relaxed text-secondary">
+        <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-secondary">
           เพิ่มชื่อคน แบรนด์ หรือศัพท์เฉพาะ เพื่อให้ระบบรู้จักและแก้คำเพี้ยนให้อัตโนมัติ
         </p>
       </header>
@@ -296,10 +297,10 @@ export function DictionaryPage({
       <StatusToast text={status} kind={status.includes("ไม่สำเร็จ") ? "error" : "success"} align="center" />
 
       {error && (
-        <div role="alert" className="alert alert-error alert-soft mb-4 text-sm">
+        <div role="alert" className="alert alert-error alert-soft mb-4 rounded-xl text-sm leading-relaxed">
           <span>{error}</span>
           {loadFailed && (
-            <button type="button" className="btn btn-sm" onClick={retryLoad}>
+            <button type="button" className="btn btn-sm rounded-lg" onClick={retryLoad}>
               <Icon svg={icons.refresh} />
               <span>ลองอีกครั้ง</span>
             </button>
@@ -308,19 +309,28 @@ export function DictionaryPage({
       )}
 
       {biasNotice && (
-        <div role="status" className="alert alert-info alert-soft mb-4 text-xs sm:text-sm">
+        <div
+          role="status"
+          className="mb-4 flex items-start gap-2.5 rounded-xl border border-base-300 bg-base-100/80 px-4 py-3 text-xs leading-relaxed text-secondary"
+        >
+          <span className="mt-0.5 flex shrink-0 text-primary [&_svg]:h-4 [&_svg]:w-4" aria-hidden="true">
+            <Icon svg={icons.sparkles} />
+          </span>
           <span>{biasNotice}</span>
         </div>
       )}
 
       {prefillSourceText && (
-        <div role="status" className="alert alert-soft mb-4 flex flex-wrap items-center justify-between gap-2 border border-primary/25 bg-primary/5 text-xs sm:text-sm">
+        <div
+          role="status"
+          className="mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-primary/30 bg-primary/8 px-4 py-3 text-xs leading-relaxed text-base-content"
+        >
           <span>
-            ดึงข้อความจากหน้าประวัติใส่ช่องคำที่มักเพี้ยนแล้ว — พิมพ์คำที่ถูกต้องด้านบนแล้วกดเพิ่มคำศัพท์
+            ดึงข้อความจากหน้าประวัติใส่ช่องคำที่มักเพี้ยนแล้ว พิมพ์คำที่ถูกต้องด้านบนแล้วกดเพิ่มคำศัพท์
           </span>
           <button
             type="button"
-            className="btn btn-ghost btn-xs text-primary"
+            className="btn btn-ghost btn-xs h-7 rounded-lg px-2.5 font-medium text-primary hover:bg-primary/10"
             onClick={() => {
               setWordInput(prefillSourceText);
               setVariantsInput("");
@@ -334,13 +344,21 @@ export function DictionaryPage({
         </div>
       )}
 
-      <section className="card card-border mb-5 bg-base-100" aria-labelledby="dictionary-add-title">
-        <form className="card-body gap-3 p-5" onSubmit={(event) => void handleAdd(event)}>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-            <label htmlFor="dict-input" className="label min-w-0 flex-1 flex-col items-stretch gap-1 px-0">
-              <span id="dictionary-add-title" className="text-sm font-medium text-base-content">
-                เพิ่มคำศัพท์เฉพาะ หรือคำที่มักพิมพ์ผิด
-              </span>
+      <section
+        className="card card-border mb-6 rounded-xl border-base-300 bg-base-100 shadow-sm"
+        aria-labelledby="dictionary-add-title"
+      >
+        <form className="card-body gap-4 p-5 sm:p-6" onSubmit={(event) => void handleAdd(event)}>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <label htmlFor="dict-input" className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span id="dictionary-add-title" className="text-sm font-semibold leading-relaxed text-base-content">
+                  เพิ่มคำศัพท์เฉพาะ หรือคำที่มักพิมพ์ผิด
+                </span>
+                <span className="text-xs leading-relaxed text-secondary">
+                  คั่นหลายคำด้วย , หรือขึ้นบรรทัดใหม่ · Enter เพื่อเพิ่ม
+                </span>
+              </div>
               <textarea
                 ref={wordInputRef}
                 id="dict-input"
@@ -356,13 +374,13 @@ export function DictionaryPage({
                     event.currentTarget.form?.requestSubmit();
                   }
                 }}
-                placeholder="เช่น OpenPood, Supabase, Vercel (วางหลายคำคั่นด้วย , หรือขึ้นบรรทัดใหม่ได้)"
-                className="textarea textarea-sm w-full resize-y leading-relaxed"
+                placeholder="เช่น OpenPood, Supabase, Vercel"
+                className="textarea textarea-sm w-full resize-y rounded-lg border-base-300 bg-base-100 px-3.5 py-2.5 text-sm leading-relaxed"
               />
             </label>
             <button
               type="submit"
-              className="dictionary-add-button btn btn-primary btn-sm shrink-0 sm:h-10"
+              className={`${BTN_PRIMARY} dictionary-add-button shrink-0 rounded-lg px-4 sm:h-11`}
               disabled={!words || !corrections || saving}
             >
               <Icon svg={icons.plus} />
@@ -370,10 +388,10 @@ export function DictionaryPage({
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-base-300/70 pt-3 text-xs leading-relaxed">
             <button
               type="button"
-              className="btn btn-ghost btn-xs gap-1 px-1.5 font-medium text-primary"
+              className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-lg px-2.5 font-medium text-primary hover:bg-primary/10"
               aria-expanded={showVariants}
               aria-controls="dict-variants-panel"
               onClick={() => setShowVariants((open) => !open)}
@@ -384,24 +402,28 @@ export function DictionaryPage({
                   : "+ มักเพี้ยนเป็น... (ไม่บังคับ)"}
               </span>
             </button>
-            <span className={overRecommendedWords ? "font-medium text-warning" : "text-secondary"}>
-              {parsedPrimaryWords.length > 1
-                ? `พร้อมเพิ่ม ${parsedPrimaryWords.length} คำ · `
-                : ""}
-              แนะนำไม่เกิน ~{RECOMMENDED_MAX_WORDS} คำสำคัญ (ตอนนี้ {wordCount}/{RECOMMENDED_MAX_WORDS} คำ)
-            </span>
+            <div className="flex flex-wrap items-center gap-2 tabular-nums">
+              {parsedPrimaryWords.length > 1 && (
+                <span className="badge badge-primary badge-soft badge-xs font-medium">
+                  พร้อมเพิ่ม {parsedPrimaryWords.length} คำ
+                </span>
+              )}
+              <span className={overRecommendedWords ? "font-medium text-warning" : "text-secondary"}>
+                แนะนำไม่เกิน ~{RECOMMENDED_MAX_WORDS} คำสำคัญ ({wordCount}/{RECOMMENDED_MAX_WORDS})
+              </span>
+            </div>
           </div>
 
           {showVariants && (
             <div
               id="dict-variants-panel"
-              className="rounded-box border border-dashed border-base-300 bg-base-200/40 p-3.5"
+              className="rounded-xl border border-base-300 bg-base-200/50 p-4"
             >
-              <label htmlFor="dict-variants-input" className="label flex-col items-stretch gap-1.5 px-0 pt-0">
-                <span className="text-xs font-medium text-secondary">
-                  ระบุคำที่ระบบมักฟังเพี้ยนได้หลายแบบในแถวเดียว (คั่นด้วย ,)
-                </span>
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,11rem)] sm:items-end">
+                <label htmlFor="dict-variants-input" className="flex min-w-0 flex-col gap-1.5">
+                  <span className="text-xs font-medium leading-relaxed text-base-content">
+                    คำที่ระบบมักฟังเพี้ยน (หลายคำคั่นด้วย ,)
+                  </span>
                   <input
                     id="dict-variants-input"
                     type="text"
@@ -411,59 +433,91 @@ export function DictionaryPage({
                       if (error) setError("");
                     }}
                     placeholder="เช่น โอเพ่นพูด, โอเพนพุด, open put"
-                    className="input input-sm min-w-0 flex-1 bg-base-100"
+                    className="input input-sm w-full rounded-lg border-base-300 bg-base-100 leading-relaxed"
                   />
-                  <span className="hidden text-secondary sm:inline" aria-hidden="true">→</span>
-                  <span className="badge badge-success badge-soft h-8 shrink-0 px-3 text-xs font-medium">
-                    {parsedPrimaryWords[0] || "คำที่ถูกต้อง"}
+                </label>
+                <span
+                  className="hidden h-11 items-center justify-center text-secondary sm:flex [&_svg]:h-4 [&_svg]:w-4"
+                  aria-hidden="true"
+                >
+                  <Icon svg={icons.arrowRight} />
+                </span>
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <span className="text-xs font-medium leading-relaxed text-secondary">
+                    แก้เป็นคำที่ถูกต้อง
                   </span>
+                  <div className="flex min-h-11 items-center rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-sm font-medium leading-relaxed text-success">
+                    <span className="truncate">{parsedPrimaryWords[0] || "คำที่ถูกต้อง"}</span>
+                  </div>
                 </div>
-              </label>
+              </div>
             </div>
           )}
         </form>
       </section>
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="กรองรายการคำศัพท์">
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label="กรองรายการคำศัพท์"
+        >
           {(
             [
               { key: "all", label: `ทั้งหมด (${unifiedItems.length})` },
               { key: "rules", label: `มีกฎแก้คำ (${rulesCount})` },
               { key: "hints", label: `คำใบ้เสียง (${hintsCount})` },
             ] as const
-          ).map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              aria-pressed={filter === item.key}
-              className={`btn btn-xs rounded-full px-3 ${
-                filter === item.key ? "btn-neutral" : "btn-ghost border border-base-300 bg-base-100"
-              }`}
-              onClick={() => setFilter(item.key)}
-            >
-              {item.label}
-            </button>
-          ))}
+          ).map((item) => {
+            const active = filter === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                aria-pressed={active}
+                className={`dictionary-filter-pill btn btn-xs h-8 rounded-lg px-3 text-xs font-medium tabular-nums transition-colors motion-reduce:transition-none ${
+                  active
+                    ? "btn-primary border-primary"
+                    : "btn-ghost border border-base-300 bg-base-100 text-secondary hover:border-primary/40 hover:text-base-content"
+                }`}
+                onClick={() => setFilter(item.key)}
+              >
+                {item.label}
+              </button>
+            );
+          })}
         </div>
 
-        <label className="input input-sm w-full sm:w-64">
-          <span className="flex text-secondary [&_svg]:h-3.5 [&_svg]:w-3.5" aria-hidden="true">
+        <label className="input input-sm dictionary-search w-full sm:w-64">
+          <span className="flex text-secondary [&_svg]:h-4 [&_svg]:w-4" aria-hidden="true">
             <Icon svg={icons.search} />
           </span>
           <input
             type="search"
-            className="grow"
+            className="grow text-sm"
             value={query}
             aria-label="ค้นหาคำศัพท์"
             placeholder="ค้นหาคำศัพท์..."
             onChange={(event) => setQuery(event.target.value)}
           />
+          {query && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs btn-square h-6 w-6 rounded-md text-secondary hover:text-base-content"
+              aria-label="ล้างคำค้นหา"
+              onClick={() => setQuery("")}
+            >
+              <Icon svg={icons.x} />
+            </button>
+          )}
         </label>
       </div>
 
       {words === null || corrections === null ? (
-        <div className="flex items-center justify-center gap-2 rounded-box border border-base-300 bg-base-100 py-12 text-sm text-secondary" role="status">
+        <div
+          className="flex items-center justify-center gap-2.5 rounded-xl border border-base-300 bg-base-100 py-14 text-sm text-secondary"
+          role="status"
+        >
           {loadFailed ? (
             <span>โหลดรายการไม่สำเร็จ</span>
           ) : (
@@ -474,10 +528,27 @@ export function DictionaryPage({
           )}
         </div>
       ) : visibleItems.length === 0 ? (
-        <div className="rounded-box border border-base-300 bg-base-100 py-12 text-center text-sm text-secondary">
-          {unifiedItems.length === 0
-            ? "ยังไม่มีคำศัพท์ในคลัง — พิมพ์คำเฉพาะด้านบนเพื่อเริ่มต้น"
-            : "ไม่พบคำศัพท์ที่ตรงกับเงื่อนไข"}
+        <div className={`${EMPTY_STATE} flex flex-col items-center justify-center gap-2.5 rounded-xl`}>
+          <span className="flex text-secondary/70 [&_svg]:h-6 [&_svg]:w-6" aria-hidden="true">
+            <Icon svg={hasActiveFilter ? icons.search : icons.book} />
+          </span>
+          <p className="max-w-md leading-relaxed">
+            {unifiedItems.length === 0
+              ? "ยังไม่มีคำศัพท์ในคลัง พิมพ์ชื่อเฉพาะหรือคำที่มักเพี้ยนด้านบนเพื่อเริ่มต้น"
+              : "ไม่พบคำศัพท์ที่ตรงกับเงื่อนไขการค้นหา"}
+          </p>
+          {hasActiveFilter && unifiedItems.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs mt-1 h-8 rounded-lg border border-base-300 bg-base-100 px-3 text-xs font-medium"
+              onClick={() => {
+                setFilter("all");
+                setQuery("");
+              }}
+            >
+              แสดงทั้งหมด
+            </button>
+          )}
         </div>
       ) : (
         <ul className="flex flex-col gap-2.5">
@@ -487,21 +558,27 @@ export function DictionaryPage({
             return (
               <li
                 key={item.word}
-                className={`rounded-xl border bg-base-100 px-4 py-3.5 transition-colors ${
-                  isEditing ? "border-primary ring-1 ring-primary/25" : "border-base-300"
+                className={`dictionary-entry rounded-xl border bg-base-100 px-4 py-3.5 transition-colors motion-reduce:transition-none sm:px-5 sm:py-4 ${
+                  isEditing
+                    ? "border-primary ring-2 ring-primary/20"
+                    : "border-base-300"
                 }`}
               >
                 {isEditing ? (
-                  <div className="flex flex-col gap-2.5">
+                  <div className="flex flex-col gap-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold">{item.word}</span>
-                        <span className="badge badge-info badge-soft badge-xs">กำลังแก้ไข...</span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold leading-relaxed text-base-content">
+                          {item.word}
+                        </span>
+                        <span className="badge badge-info badge-soft badge-xs font-medium">
+                          กำลังแก้ไข
+                        </span>
                       </div>
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
-                          className="btn btn-primary btn-xs"
+                          className="btn btn-primary btn-xs h-8 rounded-lg px-3 font-medium"
                           disabled={saving}
                           onClick={() => void saveEdit(item)}
                         >
@@ -509,7 +586,7 @@ export function DictionaryPage({
                         </button>
                         <button
                           type="button"
-                          className="btn btn-ghost btn-xs"
+                          className="btn btn-ghost btn-xs h-8 rounded-lg px-2.5 text-secondary hover:text-base-content"
                           disabled={saving}
                           onClick={cancelEdit}
                         >
@@ -517,60 +594,79 @@ export function DictionaryPage({
                         </button>
                       </div>
                     </div>
-                    <div className="grid gap-2 sm:grid-cols-[minmax(0,1.4fr)_auto_minmax(0,1fr)] sm:items-center">
-                      <input
-                        type="text"
-                        aria-label="คำที่มักเพี้ยน (คั่นด้วยจุลภาค)"
-                        className="input input-sm w-full"
-                        value={editVariants}
-                        placeholder="คำที่มักเพี้ยน คั่นด้วย , (เว้นว่างเพื่อเก็บเป็นคำใบ้เสียง)"
-                        onChange={(event) => setEditVariants(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") {
-                            event.preventDefault();
-                            void saveEdit(item);
-                          } else if (event.key === "Escape") {
-                            event.preventDefault();
-                            cancelEdit();
-                          }
-                        }}
-                      />
-                      <span className="hidden text-center text-secondary sm:inline" aria-hidden="true">→</span>
-                      <input
-                        type="text"
-                        aria-label="คำที่ถูกต้อง"
-                        className="input input-sm w-full font-medium"
-                        value={editTarget}
-                        placeholder="คำที่ถูกต้อง"
-                        onChange={(event) => setEditTarget(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") {
-                            event.preventDefault();
-                            void saveEdit(item);
-                          } else if (event.key === "Escape") {
-                            event.preventDefault();
-                            cancelEdit();
-                          }
-                        }}
-                      />
+                    <div className="grid gap-3 sm:grid-cols-[minmax(0,1.35fr)_auto_minmax(0,1fr)] sm:items-end">
+                      <label className="flex min-w-0 flex-col gap-1">
+                        <span className="text-xs font-medium leading-relaxed text-secondary">
+                          คำที่มักเพี้ยน (คั่นด้วย ,)
+                        </span>
+                        <input
+                          type="text"
+                          aria-label="คำที่มักเพี้ยน (คั่นด้วยจุลภาค)"
+                          className="input input-sm w-full rounded-lg border-base-300 bg-base-100 leading-relaxed"
+                          value={editVariants}
+                          placeholder="เว้นว่างเพื่อเก็บเป็นคำใบ้เสียง"
+                          onChange={(event) => setEditVariants(event.target.value)}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              void saveEdit(item);
+                            } else if (event.key === "Escape") {
+                              event.preventDefault();
+                              cancelEdit();
+                            }
+                          }}
+                        />
+                      </label>
+                      <span
+                        className="hidden h-11 items-center justify-center text-secondary sm:flex [&_svg]:h-4 [&_svg]:w-4"
+                        aria-hidden="true"
+                      >
+                        <Icon svg={icons.arrowRight} />
+                      </span>
+                      <label className="flex min-w-0 flex-col gap-1">
+                        <span className="text-xs font-medium leading-relaxed text-secondary">
+                          คำที่ถูกต้อง
+                        </span>
+                        <input
+                          type="text"
+                          aria-label="คำที่ถูกต้อง"
+                          className="input input-sm w-full rounded-lg border-base-300 bg-base-100 font-medium leading-relaxed"
+                          value={editTarget}
+                          placeholder="คำที่ถูกต้อง"
+                          onChange={(event) => setEditTarget(event.target.value)}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              void saveEdit(item);
+                            } else if (event.key === "Escape") {
+                              event.preventDefault();
+                              cancelEdit();
+                            }
+                          }}
+                        />
+                      </label>
                     </div>
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-base-content">{item.word}</span>
+                        <span className="break-words text-sm font-semibold leading-relaxed text-base-content">
+                          {item.word}
+                        </span>
                         {hasRules ? (
-                          <span className="badge badge-success badge-soft badge-xs">
+                          <span className="badge badge-success badge-soft badge-xs font-medium tabular-nums">
                             แก้ไขอัตโนมัติ · {item.variants.length} รูปแบบ
                           </span>
                         ) : (
-                          <span className="badge badge-info badge-soft badge-xs">คำใบ้เสียง</span>
+                          <span className="badge badge-info badge-soft badge-xs font-medium">
+                            คำใบ้เสียง
+                          </span>
                         )}
                       </div>
                       {hasRules ? (
-                        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
-                          <span className="text-secondary">แทนที่คำเพี้ยน:</span>
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs leading-relaxed">
+                          <span className="text-secondary">แทนที่:</span>
                           {item.variants.map((variant) => (
                             <span
                               key={variant}
@@ -579,11 +675,16 @@ export function DictionaryPage({
                               {variant}
                             </span>
                           ))}
-                          <span className="text-secondary" aria-hidden="true">→</span>
-                          <span className="font-medium text-success">{item.word}</span>
+                          <span
+                            className="inline-flex items-center text-secondary [&_svg]:h-3.5 [&_svg]:w-3.5"
+                            aria-hidden="true"
+                          >
+                            <Icon svg={icons.arrowRight} />
+                          </span>
+                          <span className="font-semibold text-success">{item.word}</span>
                         </div>
                       ) : (
-                        <p className="mt-1 text-xs text-secondary">
+                        <p className="mt-1 text-xs leading-relaxed text-secondary">
                           ช่วยให้โมเดลที่รองรับสะกดคำนี้ได้แม่นขึ้น
                         </p>
                       )}
@@ -591,24 +692,27 @@ export function DictionaryPage({
                     <div className="flex shrink-0 items-center gap-1.5">
                       <button
                         type="button"
-                        className={`btn btn-xs ${
+                        className={`btn btn-ghost btn-xs h-8 gap-1.5 rounded-lg px-2.5 text-xs font-medium [&_svg]:h-3.5 [&_svg]:w-3.5 ${
                           hasRules
-                            ? "btn-ghost border border-base-300"
-                            : "btn-ghost border border-primary/30 text-primary hover:bg-primary/10"
+                            ? "border border-base-300 text-base-content hover:border-primary/40 hover:bg-base-200/60"
+                            : "border border-primary/30 text-primary hover:bg-primary/10"
                         }`}
                         disabled={saving}
                         onClick={() => startEdit(item)}
                       >
-                        {hasRules ? "แก้ไข" : "+ เพิ่มคำเพี้ยน"}
+                        <Icon svg={hasRules ? icons.edit : icons.plus} />
+                        <span>{hasRules ? "แก้ไข" : "เพิ่มคำเพี้ยน"}</span>
                       </button>
                       <button
                         type="button"
-                        className="btn btn-ghost btn-xs border border-error/25 text-error hover:bg-error/10"
+                        className="btn btn-ghost btn-xs h-8 gap-1 rounded-lg px-2 text-secondary hover:bg-error/10 hover:text-error [&_svg]:h-3.5 [&_svg]:w-3.5"
                         disabled={saving}
                         aria-label={`ลบ ${item.word}`}
+                        title="ลบ"
                         onClick={() => void removeItem(item)}
                       >
-                        ลบ
+                        <Icon svg={icons.trash} />
+                        <span className="hidden sm:inline">ลบ</span>
                       </button>
                     </div>
                   </div>
