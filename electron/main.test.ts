@@ -41,9 +41,9 @@ const mocks = vi.hoisted(() => ({
   shortcuts: new Map<string, () => void>(),
   permissionRequest: undefined as ((webContents: object, permission: string, callback: (granted: boolean) => void, details: object) => void) | undefined,
   permissionCheck: undefined as ((webContents: object | null, permission: string, origin: string, details: object) => boolean) | undefined,
-  settings: { apiKey: 'test-key', model: 'test-model', hotkey: 'Control+Space', translateHotkey: 'Control+Alt+T',
-    launchAtStartup: false, onboardingCompleted: true, stripFillersEnabled: false, aiPolishEnabled: false,
-    apiBaseUrl: 'https://provider.test', saveHistory: true },
+  settings: { apiKey: 'test-key', model: 'test-model', hotkey: 'Control+Space', rawDictateHotkey: '', translateHotkey: 'Control+Alt+T',
+    launchAtStartup: false, onboardingCompleted: true, stripFillersEnabled: false, thaiMaiYamokEnabled: true, allowQuestionMark: true,
+    aiPolishEnabled: false, polishCustomRules: '', apiBaseUrl: 'https://provider.test', saveHistory: true },
   foreground: vi.fn(), transcribe: vi.fn(), paste: vi.fn(), addHistory: vi.fn(), setSettings: vi.fn(),
 }));
 
@@ -340,10 +340,16 @@ describe('main dictation integration', () => {
     mocks.appEvents.get('second-instance')?.();
     await Promise.resolve();
     state('recording');
-    expect(() => mocks.handlers.get('settings:set')!({ sender: mocks.windows[1].webContents }, { hotkey: 'Control+Alt+T' })).toThrow('คืนค่า');
-    expect(mocks.setSettings).toHaveBeenLastCalledWith({ hotkey: 'Control+Space', translateHotkey: 'Control+Alt+T' });
+    expect(() => mocks.handlers.get('settings:set')!({ sender: mocks.windows[1].webContents }, { hotkey: 'Control+Alt+T' })).toThrow('ซ้ำกับโหมดอื่น');
+    expect(mocks.setSettings).toHaveBeenLastCalledWith({ hotkey: 'Control+Space', rawDictateHotkey: '', translateHotkey: 'Control+Alt+T' });
     expect(mocks.shortcuts.has('Control+Space')).toBe(true);
     expect(mocks.shortcuts.has('Escape')).toBe(true);
+  });
+  it('rejects duplicate rawDictateHotkey and rolls back all hotkeys (AC-21)', async () => {
+    mocks.appEvents.get('second-instance')?.();
+    await Promise.resolve();
+    expect(() => mocks.handlers.get('settings:set')!({ sender: mocks.windows[1].webContents }, { rawDictateHotkey: 'Control+Space' })).toThrow('ซ้ำกับโหมดอื่น');
+    expect(mocks.setSettings).toHaveBeenLastCalledWith({ hotkey: 'Control+Space', rawDictateHotkey: '', translateHotkey: 'Control+Alt+T' });
   });
   it('creates a frameless resizable main window and exposes guarded window control IPC', async () => {
     mocks.appEvents.get('second-instance')?.();

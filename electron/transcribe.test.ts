@@ -18,8 +18,9 @@ const settings: AppSettings = {
   apiKey: 'test-key', apiBaseUrl: 'https://openrouter.test/api/v1', model: 'fish-audio/transcribe-2-pro:free',
   language: 'en', hotkey: 'Control+Space', micDeviceId: '', launchAtStartup: false,
   playSound: false, maxDurationSec: 120, onboardingCompleted: true,
-  stripFillersEnabled: false, aiPolishEnabled: false, chatModel: 'test-chat',
-  translateHotkey: 'Control+Alt+T', translateTargetLang: 'en', saveHistory: true,
+  stripFillersEnabled: false, thaiMaiYamokEnabled: true, allowQuestionMark: true,
+  aiPolishEnabled: false, polishCustomRules: '', chatModel: 'test-chat',
+  rawDictateHotkey: '', translateHotkey: 'Control+Alt+T', translateTargetLang: 'en', saveHistory: true,
 };
 beforeEach(() => { clearCachedOpenRouterCatalog(); });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });

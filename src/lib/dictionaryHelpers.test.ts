@@ -42,9 +42,9 @@ describe("dictionaryHelpers", () => {
       ],
     );
     expect(items).toEqual([
-      { word: "OpenPood", inWords: true, variants: ["โอเพ่นพูด", "open put"] },
-      { word: "Supabase", inWords: false, variants: ["ซุปเปอร์เบส"] },
-      { word: "Vercel", inWords: true, variants: [] },
+      { word: "OpenPood", inWords: true, variants: ["โอเพ่นพูด", "open put"], spaceBetween: true },
+      { word: "Supabase", inWords: false, variants: ["ซุปเปอร์เบส"], spaceBetween: true },
+      { word: "Vercel", inWords: true, variants: [], spaceBetween: true },
     ]);
 
     expect(filterUnifiedDictionary(items, "rules", "").map((i) => i.word)).toEqual([
@@ -69,15 +69,15 @@ describe("dictionaryHelpers", () => {
     );
     expect(updated).toEqual([
       { from: "ซุปเปอร์เบส", to: "Supabase" },
-      { from: "โอเพ่นพูด", to: "OpenPood" },
-      { from: "โอเพนพุด", to: "OpenPood" },
-      { from: "open put", to: "OpenPood" },
+      { from: "โอเพ่นพูด", to: "OpenPood", spaceBetween: true },
+      { from: "โอเพนพุด", to: "OpenPood", spaceBetween: true },
+      { from: "open put", to: "OpenPood", spaceBetween: true },
     ]);
 
-    const renamed = upsertCorrectionVariants(updated, "OpenPood App", ["open put"], "OpenPood");
+    const renamed = upsertCorrectionVariants(updated, "OpenPood App", ["open put"], "OpenPood", false);
     expect(renamed).toEqual([
       { from: "ซุปเปอร์เบส", to: "Supabase" },
-      { from: "open put", to: "OpenPood App" },
+      { from: "open put", to: "OpenPood App", spaceBetween: false },
     ]);
   });
 

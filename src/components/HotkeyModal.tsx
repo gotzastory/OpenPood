@@ -3,9 +3,13 @@ import { acceleratorFromEvent, keycapLabel } from "../lib/hotkey";
 import { BTN, BTN_PRIMARY } from "../lib/uiClasses";
 
 export function HotkeyBadges({ hotkey }: { hotkey: string }) {
+  const trimmed = hotkey.trim();
+  if (!trimmed) {
+    return <span className="text-xs text-secondary">ยังไม่ได้ตั้งค่า</span>;
+  }
   return (
     <>
-      {hotkey.split("+").map((key, index) => (
+      {trimmed.split("+").map((key, index) => (
         <kbd key={`${key}:${index}`} className="kbd kbd-sm">
           {keycapLabel(key)}
         </kbd>
@@ -17,11 +21,13 @@ export function HotkeyBadges({ hotkey }: { hotkey: string }) {
 export function HotkeyModal({
   modeName,
   currentHotkey,
+  allowClear = false,
   onClose,
   onSave,
 }: {
   modeName: string;
   currentHotkey: string;
+  allowClear?: boolean;
   onClose: () => void;
   onSave: (hotkey: string) => Promise<void>;
 }) {
@@ -29,7 +35,7 @@ export function HotkeyModal({
   const [value, setValue] = useState(currentHotkey);
   const [recording, setRecording] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -65,13 +71,15 @@ export function HotkeyModal({
 
   const save = async () => {
     setSaving(true);
-    setSaveError(false);
+    setSaveError("");
     try {
       await onSave(value);
       onClose();
     } catch (err) {
       console.error(err);
-      setSaveError(true);
+      const raw = err instanceof Error ? err.message : "";
+      const stripped = raw.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, "");
+      setSaveError(/[\u0E00-\u0E7F]/.test(stripped) ? stripped : "บันทึกไม่สำเร็จ กรุณาลองใหม่");
       setSaving(false);
     }
   };
@@ -106,13 +114,26 @@ export function HotkeyModal({
         </div>
         {saveError && (
           <div role="alert" className="mt-3 text-xs text-error">
-            บันทึกไม่สำเร็จ กรุณาลองใหม่
+            {saveError}
           </div>
         )}
         <div className="modal-action mt-5">
           <button type="button" className={BTN} onClick={onClose}>
             ยกเลิก
           </button>
+          {allowClear && value.trim() && (
+            <button
+              type="button"
+              className={`${BTN} text-error`}
+              disabled={recording || saving}
+              onClick={() => {
+                setRecording(false);
+                setValue("");
+              }}
+            >
+              ล้างคีย์ลัด
+            </button>
+          )}
           <button
             type="button"
             className={BTN}
@@ -124,7 +145,7 @@ export function HotkeyModal({
           <button
             type="button"
             className={BTN_PRIMARY}
-            disabled={recording || saving}
+            disabled={recording || saving || (!allowClear && !value.trim())}
             onClick={() => void save()}
           >
             {saving ? "กำลังบันทึก…" : "บันทึก"}

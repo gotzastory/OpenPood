@@ -8,6 +8,7 @@ const SKIPPED_HINT_MS = 900;
 
 const MODE_LABEL: Record<RecordingMode, string> = {
   dictate: "Dictate",
+  "dictate-raw": "Dictate (ไม่เกลา AI)",
   translate: "Translate",
 };
 

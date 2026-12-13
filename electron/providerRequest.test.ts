@@ -11,8 +11,9 @@ const settings: AppSettings = {
   apiKey: 'test-key', apiBaseUrl: 'https://provider.test/v1', model: 'test-stt',
   language: 'th', hotkey: 'Control+Space', micDeviceId: '', launchAtStartup: false,
   playSound: false, maxDurationSec: 120, onboardingCompleted: true,
-  stripFillersEnabled: true, aiPolishEnabled: false, chatModel: 'test-chat',
-  translateHotkey: 'Control+Alt+T', translateTargetLang: 'en', saveHistory: true,
+  stripFillersEnabled: true, thaiMaiYamokEnabled: true, allowQuestionMark: true,
+  aiPolishEnabled: false, polishCustomRules: '', chatModel: 'test-chat',
+  rawDictateHotkey: '', translateHotkey: 'Control+Alt+T', translateTargetLang: 'en', saveHistory: true,
 };
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -74,12 +75,12 @@ describe('provider deadlines and safe errors', () => {
   it('keeps raw dictation when polish fails, without logging server content', async () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response('private transcript test-key', { status: 500 })));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    expect(await polishText('raw dictation', settings, 'general')).toBe('raw dictation');
+    expect(await polishText('raw dictation', settings, { category: 'general' })).toBe('raw dictation');
     expect(JSON.stringify(warn.mock.calls)).not.toContain('test-key');
     await expect(chatComplete(settings, 'translate', 'hello')).rejects.not.toThrow('private transcript');
   });
   it('does not fall back to raw text after cancellation of polish', async () => {
-    await expect(polishText('raw', settings, 'general', AbortSignal.abort())).rejects.toThrow();
+    await expect(polishText('raw', settings, { category: 'general' }, AbortSignal.abort())).rejects.toThrow();
   });
   it('supports larger response limits via providerJsonWithLimit while keeping default 1 MB cap', async () => {
     const bigPayload = JSON.stringify({ data: 'a'.repeat(RUNTIME.maxResponseBytes + 1024) });

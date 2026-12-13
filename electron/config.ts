@@ -17,8 +17,12 @@ export interface AppSettings {
   maxDurationSec: number;
   onboardingCompleted: boolean;
   stripFillersEnabled: boolean;
+  thaiMaiYamokEnabled: boolean;
+  allowQuestionMark: boolean;
   aiPolishEnabled: boolean;
+  polishCustomRules: string;
   chatModel: string;
+  rawDictateHotkey: string;
   translateHotkey: string;
   translateTargetLang: string;
   saveHistory: boolean;
@@ -43,8 +47,12 @@ const defaults: StoredSettings = {
   maxDurationSec: 120,
   onboardingCompleted: false,
   stripFillersEnabled: true,
+  thaiMaiYamokEnabled: true,
+  allowQuestionMark: true,
   aiPolishEnabled: false,
+  polishCustomRules: '',
   chatModel: PROVIDER_DEFAULTS.openrouter.chatModel,
+  rawDictateHotkey: '',
   translateHotkey: 'Control+Alt+T',
   translateTargetLang: 'en',
   saveHistory: true,
@@ -126,12 +134,22 @@ function migrateLegacyApiKey(): void {
   persistSettings(next);
 }
 
+export function sanitizePolishCustomRules(raw: string): string {
+  return raw
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
+}
+
 export function getSettings(): AppSettings {
   migrateLegacyApiKey();
   const { apiKeyEncrypted, ...rest } = cachedStored;
   const duration = rest.maxDurationSec;
   return { ...rest, maxDurationSec: Number.isFinite(duration) && duration > 0
     ? Math.min(duration, RUNTIME.maxRecordingSec) : defaults.maxDurationSec,
+    thaiMaiYamokEnabled: rest.thaiMaiYamokEnabled !== false,
+    allowQuestionMark: rest.allowQuestionMark !== false,
+    polishCustomRules: typeof rest.polishCustomRules === 'string' ? rest.polishCustomRules : '',
+    rawDictateHotkey: typeof rest.rawDictateHotkey === 'string' ? rest.rawDictateHotkey : '',
     saveHistory: rest.saveHistory !== false,
     apiKey: decryptApiKey(apiKeyEncrypted) };
 }
@@ -155,6 +173,22 @@ export function setSettings(partial: Partial<AppSettings>): AppSettings {
     }
     if (key === 'maxDurationSec' && (!Number.isFinite(value) || (value as number) < 1 || (value as number) > RUNTIME.maxRecordingSec)) {
       throw new Error(`เวลาอัดเสียงต้องอยู่ระหว่าง 1–${RUNTIME.maxRecordingSec} วินาที`);
+    }
+    if (key === 'polishCustomRules') {
+      const cleaned = sanitizePolishCustomRules(value as string);
+      if (Array.from(cleaned).length > 1000) {
+        throw new Error('กฎพิเศษ AI Polish ต้องไม่เกิน 1,000 ตัวอักษร');
+      }
+      Object.assign(next, { polishCustomRules: cleaned });
+      continue;
+    }
+    if (key === 'rawDictateHotkey') {
+      const trimmed = (value as string).trim();
+      if (trimmed.length > 64) {
+        throw new Error('ปุ่มลัดยาวเกินขีดจำกัด');
+      }
+      Object.assign(next, { rawDictateHotkey: trimmed });
+      continue;
     }
     if (typeof value === 'string' && value.length > 2048) throw new Error('ค่าการตั้งค่ายาวเกินขีดจำกัด');
     // Cast is safe: key membership and value type are checked above.

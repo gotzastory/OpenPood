@@ -39,6 +39,7 @@ export function DictionaryPage({
   const [wordInput, setWordInput] = useState("");
   const [showVariants, setShowVariants] = useState(false);
   const [variantsInput, setVariantsInput] = useState("");
+  const [spaceBetween, setSpaceBetween] = useState(true);
   const [prefillSourceText, setPrefillSourceText] = useState<string | null>(null);
 
   const [filter, setFilter] = useState<DictionaryFilter>("all");
@@ -47,6 +48,7 @@ export function DictionaryPage({
   const [editingWord, setEditingWord] = useState<string | null>(null);
   const [editTarget, setEditTarget] = useState("");
   const [editVariants, setEditVariants] = useState("");
+  const [editSpaceBetween, setEditSpaceBetween] = useState(true);
   const [saving, setSaving] = useState(false);
 
   const [error, setError] = useState("");
@@ -190,12 +192,19 @@ export function DictionaryPage({
         const target = incomingWords[0];
         const existingForTarget = unifiedItems.find((item) => item.word === target)?.variants ?? [];
         const mergedVariants = [...existingForTarget, ...incomingVariants];
-        const nextCorrections = upsertCorrectionVariants(corrections, target, mergedVariants);
+        const nextCorrections = upsertCorrectionVariants(
+          corrections,
+          target,
+          mergedVariants,
+          undefined,
+          spaceBetween,
+        );
         setCorrections(await window.typeless.setCorrections(nextCorrections));
       }
 
       setWordInput("");
       setVariantsInput("");
+      setSpaceBetween(true);
       setPrefillSourceText(null);
       if (incomingVariants.length > 0) setShowVariants(false);
       showStatus(
@@ -217,6 +226,7 @@ export function DictionaryPage({
     setEditingWord(item.word);
     setEditTarget(item.word);
     setEditVariants(item.variants.join(", "));
+    setEditSpaceBetween(item.spaceBetween);
     setError("");
   };
 
@@ -224,6 +234,7 @@ export function DictionaryPage({
     setEditingWord(null);
     setEditTarget("");
     setEditVariants("");
+    setEditSpaceBetween(true);
   };
 
   const saveEdit = async (item: UnifiedDictionaryItem) => {
@@ -238,7 +249,13 @@ export function DictionaryPage({
     setError("");
     try {
       const nextVariants = parseMisheardVariants(editVariants).filter((v) => v !== nextTarget);
-      const nextCorrections = upsertCorrectionVariants(corrections, nextTarget, nextVariants, item.word);
+      const nextCorrections = upsertCorrectionVariants(
+        corrections,
+        nextTarget,
+        nextVariants,
+        item.word,
+        editSpaceBetween,
+      );
       setCorrections(await window.typeless.setCorrections(nextCorrections));
 
       // Keep the word in `words` if it was already there, or if all variants were removed
@@ -461,6 +478,24 @@ export function DictionaryPage({
                   </div>
                 </div>
               </div>
+              <label
+                htmlFor="dict-space-between"
+                className="mt-3 flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed"
+              >
+                <input
+                  id="dict-space-between"
+                  type="checkbox"
+                  className="checkbox checkbox-primary checkbox-xs mt-0.5 shrink-0"
+                  checked={spaceBetween}
+                  onChange={(event) => setSpaceBetween(event.target.checked)}
+                />
+                <span>
+                  <span className="font-medium text-base-content">เว้นวรรคเมื่อติดคำอังกฤษอื่น</span>
+                  <span className="block text-secondary">
+                    เช่น Claude + Code → Claude Code · ปิดหากต้องการให้ติดกัน (เช่น OpenPood)
+                  </span>
+                </span>
+              </label>
             </div>
           )}
         </form>
@@ -656,6 +691,20 @@ export function DictionaryPage({
                         />
                       </label>
                     </div>
+                    <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed">
+                      <input
+                        type="checkbox"
+                        className="checkbox checkbox-primary checkbox-xs mt-0.5 shrink-0"
+                        checked={editSpaceBetween}
+                        onChange={(event) => setEditSpaceBetween(event.target.checked)}
+                      />
+                      <span>
+                        <span className="font-medium text-base-content">เว้นวรรคเมื่อติดคำอังกฤษอื่น</span>
+                        <span className="block text-secondary">
+                          เช่น Claude + Code → Claude Code · ปิดหากต้องการให้ติดกัน (เช่น OpenPood)
+                        </span>
+                      </span>
+                    </label>
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -665,9 +714,16 @@ export function DictionaryPage({
                           {item.word}
                         </span>
                         {hasRules ? (
-                          <span className="badge badge-success badge-soft badge-xs font-medium tabular-nums">
-                            แก้ไขอัตโนมัติ · {item.variants.length} รูปแบบ
-                          </span>
+                          <>
+                            <span className="badge badge-success badge-soft badge-xs font-medium tabular-nums">
+                              แก้ไขอัตโนมัติ · {item.variants.length} รูปแบบ
+                            </span>
+                            {!item.spaceBetween && (
+                              <span className="badge badge-neutral badge-soft badge-xs font-medium">
+                                ติดกัน
+                              </span>
+                            )}
+                          </>
                         ) : (
                           <span className="badge badge-info badge-soft badge-xs font-medium">
                             คำใบ้เสียง

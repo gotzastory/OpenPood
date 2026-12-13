@@ -15,15 +15,19 @@ export interface AppSettings {
   maxDurationSec: number;
   onboardingCompleted: boolean;
   stripFillersEnabled: boolean;
+  thaiMaiYamokEnabled: boolean;
+  allowQuestionMark: boolean;
   aiPolishEnabled: boolean;
+  polishCustomRules: string;
   chatModel: string;
+  rawDictateHotkey: string;
   translateHotkey: string;
   translateTargetLang: string;
   /** When false, new transcripts are not written to history. Existing entries stay until cleared. */
   saveHistory: boolean;
 }
 
-export type RecordingMode = "dictate" | "translate";
+export type RecordingMode = "dictate" | "dictate-raw" | "translate";
 
 export interface TranscribeResult {
   ok: boolean;
@@ -103,6 +107,7 @@ export interface CloudTestResult {
 export interface CorrectionRule {
   from: string;
   to: string;
+  spaceBetween?: boolean;
 }
 
 export type AppCategory = "email" | "chat" | "code" | "docs" | "general";

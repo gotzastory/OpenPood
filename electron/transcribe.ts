@@ -37,7 +37,7 @@ const VIETNAMESE_LATIN =
 // collapsing here before returning would reintroduce the eaten-word bug.
 export function normalizeThaiSpacing(text: string): string {
   return text
-    .replace(/([฀-๿])\s+(?=[฀-๿])/gu, '$1')
+    .replace(/([\u0E00-\u0E45\u0E47-\u0E7F])\s+(?=[\u0E00-\u0E7F])/gu, '$1')
     .replace(/[ \t]{2,}/g, ' ')
     .trim();
 }

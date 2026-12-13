@@ -82,6 +82,38 @@ describe('settings security and atomic saves', () => {
       apiBaseUrl: 'https://openrouter.ai/api/v1',
       model: 'microsoft/mai-transcribe-2.5',
       chatModel: 'google/gemini-2.5-flash-lite',
+      thaiMaiYamokEnabled: true,
+      allowQuestionMark: true,
+      polishCustomRules: '',
+      rawDictateHotkey: '',
     });
+  });
+  it('loads legacy config missing new fields with safe defaults and preserves apiKeyEncrypted', async () => {
+    state.initial = {
+      apiKeyEncrypted: Buffer.from('encrypted:legacy-secret').toString('base64'),
+      model: 'openai/whisper-1',
+    };
+    const config = await import('./config');
+    expect(config.getSettings()).toMatchObject({
+      apiKey: 'legacy-secret',
+      model: 'openai/whisper-1',
+      thaiMaiYamokEnabled: true,
+      allowQuestionMark: true,
+      polishCustomRules: '',
+      rawDictateHotkey: '',
+    });
+  });
+  it('validates polishCustomRules up to 1,000 Thai Unicode chars and rejects 1,001 atomically', async () => {
+    const config = await import('./config');
+    const validThai = 'ก'.repeat(1000);
+    config.setSettings({ polishCustomRules: `a\r\nb\x00${validThai.slice(3)}` });
+    expect(Array.from(config.getSettings().polishCustomRules).length).toBe(1000);
+    expect(config.getSettings().polishCustomRules).toContain('a\nb');
+    expect(config.getSettings().polishCustomRules).not.toContain('\x00');
+
+    const prevWrites = state.writes;
+    expect(() => config.setSettings({ model: 'changed', polishCustomRules: 'ข'.repeat(1001) })).toThrow('1,000');
+    expect(state.writes).toBe(prevWrites);
+    expect(config.getSettings().model).not.toBe('changed');
   });
 });

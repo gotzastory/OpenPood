@@ -8,8 +8,9 @@ const settings: AppSettings = {
   apiKey: 'test-only-key', apiBaseUrl: ELEVENLABS_API_BASE, model: 'scribe_v2',
   language: '', hotkey: 'Control+Space', micDeviceId: '', launchAtStartup: false,
   playSound: false, maxDurationSec: 120, onboardingCompleted: true,
-  stripFillersEnabled: true, aiPolishEnabled: false, chatModel: '',
-  translateHotkey: 'Control+Alt+T', translateTargetLang: 'en', saveHistory: true,
+  stripFillersEnabled: true, thaiMaiYamokEnabled: true, allowQuestionMark: true,
+  aiPolishEnabled: false, polishCustomRules: '', chatModel: '',
+  rawDictateHotkey: '', translateHotkey: 'Control+Alt+T', translateTargetLang: 'en', saveHistory: true,
 };
 const audio = Buffer.from('test audio');
 afterEach(() => vi.unstubAllGlobals());

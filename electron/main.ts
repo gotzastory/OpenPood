@@ -5,6 +5,7 @@ import electronUpdater from 'electron-updater';
 import { UpdateController, UPDATE_SCHEDULE } from './updater';
 import { getRendererSettings, getSettings, setSettings, type AppSettings } from './config';
 import { normalizeThaiSpacing, transcribeAudio, TranscriptionError } from './transcribe';
+import { applyThaiMaiYamok, stripQuestionMarks } from './textCleanup';
 import { pasteAtCursor } from './pasteText';
 import { addHistoryEntry, listHistory, clearHistory, deleteHistoryEntry, historyStats, flushHistory, warmHistory } from './history';
 import { HistoryEncryptionUnavailable } from './historyRepository';
@@ -37,7 +38,7 @@ import {
   type ForegroundWindow,
 } from './winHost';
 
-type RecordingMode = 'dictate' | 'translate';
+type RecordingMode = 'dictate' | 'dictate-raw' | 'translate';
 type WidgetState = 'idle' | 'starting' | 'recording' | 'processing' | 'skipped';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -361,11 +362,21 @@ function applyLaunchAtStartup(enabled: boolean) {
   app.setLoginItemSettings({ openAtLogin: enabled });
 }
 
+function hasDuplicateHotkey(
+  settings: Pick<AppSettings, 'hotkey' | 'rawDictateHotkey' | 'translateHotkey'>,
+): boolean {
+  const active = [settings.hotkey, settings.rawDictateHotkey, settings.translateHotkey]
+    .map((k) => (k ?? '').trim().toLowerCase())
+    .filter(Boolean);
+  return new Set(active).size !== active.length;
+}
+
 function registerHotkeys(settings: AppSettings): string[] {
   const failed: string[] = [];
   globalShortcut.unregisterAll();
   const bindings: [string, RecordingMode][] = [
     [settings.hotkey, 'dictate'],
+    [settings.rawDictateHotkey, 'dictate-raw'],
     [settings.translateHotkey, 'translate'],
   ];
   for (const [accelerator, mode] of bindings) {
@@ -479,10 +490,26 @@ app.whenReady().then(() => {
     if (typeof partial !== 'object' || partial === null) return getRendererSettings();
     const previous = getSettings();
     const updated = setSettings(partial);
-    if (partial.hotkey !== undefined || partial.translateHotkey !== undefined) {
+    if (
+      partial.hotkey !== undefined ||
+      partial.rawDictateHotkey !== undefined ||
+      partial.translateHotkey !== undefined
+    ) {
+      if (hasDuplicateHotkey(updated)) {
+        setSettings({
+          hotkey: previous.hotkey,
+          rawDictateHotkey: previous.rawDictateHotkey,
+          translateHotkey: previous.translateHotkey,
+        });
+        throw new Error('ปุ่มลัดนี้ซ้ำกับโหมดอื่น กรุณาเลือกปุ่มลัดอื่น');
+      }
       const failed = registerHotkeys(updated);
       if (failed.length) {
-        setSettings({ hotkey: previous.hotkey, translateHotkey: previous.translateHotkey });
+        setSettings({
+          hotkey: previous.hotkey,
+          rawDictateHotkey: previous.rawDictateHotkey,
+          translateHotkey: previous.translateHotkey,
+        });
         registerHotkeys(previous);
         setEscapeCancel(hotkeyPending || recordingState === 'starting' || recordingState === 'recording' || recordingState === 'processing');
         throw new Error('ปุ่มลัดไม่พร้อมใช้งาน คืนค่าปุ่มลัดเดิมแล้ว กรุณาเลือกปุ่มลัดใหม่');
@@ -562,7 +589,12 @@ app.whenReady().then(() => {
         return { ok: false as const, error: 'ยกเลิกการทำงานแล้ว' };
       }
       const settings = getSettings();
-      const mode = payload.mode === 'translate' ? 'translate' : 'dictate';
+      const mode: RecordingMode =
+        payload.mode === 'translate'
+          ? 'translate'
+          : payload.mode === 'dictate-raw'
+            ? 'dictate-raw'
+            : 'dictate';
       const controller = new AbortController();
       const sourceWidget = widget;
       transcriptionController = controller;
@@ -593,6 +625,9 @@ app.whenReady().then(() => {
         if (settings.stripFillersEnabled) {
           text = stripFillers(text);
         }
+        if (settings.thaiMaiYamokEnabled) {
+          text = applyThaiMaiYamok(text);
+        }
         text = normalizeThaiSpacing(text);
 
         if (mode === 'translate') {
@@ -601,13 +636,31 @@ app.whenReady().then(() => {
           text = applyCorrections(text);
           text = await measureStage('translate', () => translateText(text, settings, controller.signal));
         } else {
-          // A matching app profile overrides the global polish switch both ways.
+          // A matching app profile overrides the global polish switch both ways,
+          // except `dictate-raw` which always skips AI Polish.
           const processName = target?.processName ?? '';
           const appContext = resolveAppContext(listAppProfiles(), processName, settings.aiPolishEnabled);
-          if (appContext.polishEnabled && !isElevenLabsProvider(settings)) {
+          if (mode === 'dictate' && appContext.polishEnabled && !isElevenLabsProvider(settings)) {
             text = await measureStage('polish', () =>
-              polishText(text, settings, appContext.category, controller.signal, appContext.tone),
+              polishText(
+                text,
+                settings,
+                {
+                  category: appContext.category,
+                  tone: appContext.tone,
+                  thaiMaiYamokEnabled: settings.thaiMaiYamokEnabled,
+                  allowQuestionMark: settings.allowQuestionMark,
+                  polishCustomRules: settings.polishCustomRules,
+                },
+                controller.signal,
+              ),
             );
+            if (settings.thaiMaiYamokEnabled) {
+              text = applyThaiMaiYamok(text);
+            }
+          }
+          if (!settings.allowQuestionMark) {
+            text = stripQuestionMarks(text);
           }
           // After polish: AI cleanup used to run after corrections and could
           // undo exact replacements the user configured (e.g. "บอก" → "or").
@@ -721,10 +774,16 @@ app.whenReady().then(() => {
     requireRenderer(event, 'main');
     return setCorrections(
       Array.isArray(rules)
-        ? rules.filter(
-            (r): r is CorrectionRule =>
-              typeof r === 'object' && r !== null && typeof r.from === 'string' && typeof r.to === 'string',
-          )
+        ? rules
+            .filter(
+              (r): r is CorrectionRule =>
+                typeof r === 'object' && r !== null && typeof r.from === 'string' && typeof r.to === 'string',
+            )
+            .map((r) => ({
+              from: r.from,
+              to: r.to,
+              spaceBetween: typeof r.spaceBetween === 'boolean' ? r.spaceBetween : true,
+            }))
         : [],
     );
   });

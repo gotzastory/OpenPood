@@ -14,6 +14,8 @@ export interface UnifiedDictionaryItem {
   inWords: boolean;
   /** Misheard `from` variants mapped to `word` in `corrections`. */
   variants: string[];
+  /** Default `true`. When true, insert space if adjacent to ASCII alnum text/rule. */
+  spaceBetween: boolean;
 }
 
 export type DictionaryFilter = "all" | "rules" | "hints";
@@ -62,7 +64,7 @@ export function buildUnifiedDictionary(
   const ensure = (target: string): UnifiedDictionaryItem => {
     let item = byWord.get(target);
     if (!item) {
-      item = { word: target, inWords: false, variants: [] };
+      item = { word: target, inWords: false, variants: [], spaceBetween: true };
       byWord.set(target, item);
     }
     return item;
@@ -74,6 +76,7 @@ export function buildUnifiedDictionary(
     if (!from || !to) continue;
     const item = ensure(to);
     if (!item.variants.includes(from)) item.variants.push(from);
+    if (rule.spaceBetween === false) item.spaceBetween = false;
   }
 
   for (const rawWord of words) {
@@ -112,6 +115,7 @@ export function upsertCorrectionVariants(
   targetWord: string,
   variants: readonly string[],
   previousTargetWord?: string,
+  spaceBetween = true,
 ): CorrectionRule[] {
   const nextTarget = targetWord.trim();
   const prevTarget = (previousTargetWord ?? targetWord).trim();
@@ -131,7 +135,11 @@ export function upsertCorrectionVariants(
     return true;
   });
 
-  const added: CorrectionRule[] = cleanedVariants.map((from) => ({ from, to: nextTarget }));
+  const added: CorrectionRule[] = cleanedVariants.map((from) => ({
+    from,
+    to: nextTarget,
+    spaceBetween,
+  }));
   return [...remaining, ...added];
 }
 

@@ -35,7 +35,10 @@ describe("isSettingsDirty", () => {
     language: "",
     translateTargetLang: "en",
     stripFillersEnabled: true,
+    thaiMaiYamokEnabled: true,
+    allowQuestionMark: true,
     aiPolishEnabled: false,
+    polishCustomRules: "",
     chatModel: "google/gemini-3.5-flash-lite",
     micDeviceId: "",
     maxDurationSec: 120,
@@ -53,6 +56,9 @@ describe("isSettingsDirty", () => {
   it("is dirty after a field change or a typed API key", () => {
     expect(isSettingsDirty({ ...base, maxDurationSec: 60 }, base)).toBe(true);
     expect(isSettingsDirty({ ...base, playSound: false }, base)).toBe(true);
+    expect(isSettingsDirty({ ...base, thaiMaiYamokEnabled: false }, base)).toBe(true);
+    expect(isSettingsDirty({ ...base, allowQuestionMark: false }, base)).toBe(true);
+    expect(isSettingsDirty({ ...base, polishCustomRules: "ห้ามแก้ชื่อ" }, base)).toBe(true);
     expect(isSettingsDirty({ ...base, apiKey: "sk-x" }, base)).toBe(true);
     expect(isSettingsDirty({ ...base, apiKey: "   " }, base)).toBe(false);
   });

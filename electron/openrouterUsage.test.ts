@@ -6,8 +6,9 @@ const settings: AppSettings = {
   apiKey: 'test-key', apiBaseUrl: OPENROUTER_API_BASE, model: 'test-stt',
   language: 'th', hotkey: 'Control+Space', micDeviceId: '', launchAtStartup: false,
   playSound: false, maxDurationSec: 120, onboardingCompleted: true,
-  stripFillersEnabled: true, aiPolishEnabled: false, chatModel: 'test-chat',
-  translateHotkey: 'Control+Alt+T', translateTargetLang: 'en', saveHistory: true,
+  stripFillersEnabled: true, thaiMaiYamokEnabled: true, allowQuestionMark: true,
+  aiPolishEnabled: false, polishCustomRules: '', chatModel: 'test-chat',
+  rawDictateHotkey: '', translateHotkey: 'Control+Alt+T', translateTargetLang: 'en', saveHistory: true,
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 afterEach(() => { vi.unstubAllGlobals(); });

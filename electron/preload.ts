@@ -26,7 +26,7 @@ export interface HistoryStats {
   unreadable?: boolean;
 }
 
-export type RecordingMode = 'dictate' | 'translate';
+export type RecordingMode = 'dictate' | 'dictate-raw' | 'translate';
 
 const api = {
   cancelTranscription: (requestId?: string): Promise<void> => ipcRenderer.invoke('transcription:cancel', requestId),

@@ -207,15 +207,15 @@ describe('profileForProcess & resolveAppContext', () => {
 
 describe('polishSystemPrompt', () => {
   it('reflects AppCategory and PolishTone in the system prompt', () => {
-    const emailFormal = polishSystemPrompt('email', 'formal');
+    const emailFormal = polishSystemPrompt({ category: 'email', tone: 'formal' });
     expect(emailFormal).toContain('อีเมล');
     expect(emailFormal).toContain('เป็นทางการ');
 
-    const codeConcise = polishSystemPrompt('code', 'concise');
+    const codeConcise = polishSystemPrompt({ category: 'code', tone: 'concise' });
     expect(codeConcise).toContain('โค้ด');
     expect(codeConcise).toContain('กระชับ');
 
-    const docsCasual = polishSystemPrompt('docs', 'casual');
+    const docsCasual = polishSystemPrompt({ category: 'docs', tone: 'casual' });
     expect(docsCasual).toContain('เอกสาร');
     expect(docsCasual).toContain('เป็นกันเอง');
   });
