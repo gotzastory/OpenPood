@@ -14,6 +14,8 @@ describe("DictionaryPage", () => {
     expect(html).toContain("คำใบ้เสียง (0)");
     expect(html).toContain("dictionary-search");
     expect(html).toContain("dictionary-filter-pill");
+    expect(html).toContain('<input id="dict-input" type="text"');
+    expect(html).not.toContain("<textarea");
     expect(html).not.toContain('id="dictionary-tab-words"');
     expect(html).not.toContain('id="dictionary-tab-rules"');
   });

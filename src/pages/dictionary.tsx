@@ -54,7 +54,7 @@ export function DictionaryPage({
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
 
-  const wordInputRef = useRef<HTMLTextAreaElement>(null);
+  const wordInputRef = useRef<HTMLInputElement>(null);
   const statusTimer = useRef<number | null>(null);
 
   const showStatus = (text: string) => {
@@ -356,26 +356,36 @@ export function DictionaryPage({
                   เพิ่มคำศัพท์เฉพาะ หรือคำที่มักพิมพ์ผิด
                 </span>
                 <span className="text-xs leading-relaxed text-secondary">
-                  คั่นหลายคำด้วย , หรือขึ้นบรรทัดใหม่ · Enter เพื่อเพิ่ม
+                  คั่นหลายคำด้วย , · Enter เพื่อเพิ่ม
                 </span>
               </div>
-              <textarea
+              <input
                 ref={wordInputRef}
                 id="dict-input"
-                rows={2}
+                type="text"
                 value={wordInput}
                 onChange={(event) => {
                   setWordInput(event.target.value);
                   if (error) setError("");
                 }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && !event.shiftKey) {
-                    event.preventDefault();
-                    event.currentTarget.form?.requestSubmit();
-                  }
+                onPaste={(event) => {
+                  const pasted = event.clipboardData.getData("text");
+                  if (!/[\r\n]/.test(pasted)) return;
+                  event.preventDefault();
+                  const normalized = pasted
+                    .split(/\r?\n+/)
+                    .map((line) => line.trim())
+                    .filter(Boolean)
+                    .join(", ");
+                  const target = event.currentTarget;
+                  const start = target.selectionStart ?? wordInput.length;
+                  const end = target.selectionEnd ?? wordInput.length;
+                  const next = `${wordInput.slice(0, start)}${normalized}${wordInput.slice(end)}`;
+                  setWordInput(next);
+                  if (error) setError("");
                 }}
                 placeholder="เช่น OpenPood, Supabase, Vercel"
-                className="textarea textarea-sm w-full resize-y rounded-lg border-base-300 bg-base-100 px-3.5 py-2.5 text-sm leading-relaxed"
+                className="input input-bordered input-sm h-11 w-full rounded-lg border-base-300 bg-base-100 px-3.5 text-sm leading-relaxed"
               />
             </label>
             <button
