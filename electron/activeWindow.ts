@@ -238,10 +238,7 @@ export function deleteProfileFromList(profiles: readonly AppProfile[], processNa
 export function profileForProcess(profiles: readonly AppProfile[], processName: string): AppProfile | undefined {
   const key = normalizeProcessName(processName);
   if (!key) return undefined;
-  return (
-    profiles.find((profile) => profile.processName === key) ??
-    profiles.find((profile) => key.includes(profile.processName))
-  );
+  return profiles.find((profile) => profile.processName === key);
 }
 
 export function resolveAppContext(
@@ -253,7 +250,7 @@ export function resolveAppContext(
   if (matched) {
     return {
       category: matched.category,
-      polishEnabled: matched.polishEnabled,
+      polishEnabled: globalPolishEnabled && matched.polishEnabled,
       tone: matched.tone,
     };
   }

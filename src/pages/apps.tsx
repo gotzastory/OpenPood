@@ -26,6 +26,7 @@ const TONE_OPTIONS: { value: PolishTone; label: string }[] = [
 export function AppsPage() {
   const [profiles, setProfiles] = useState<AppProfile[] | null>(null);
   const [sttOnly, setSttOnly] = useState(false);
+  const [globalPolish, setGlobalPolish] = useState(true);
   const [processInput, setProcessInput] = useState("");
   const [displayInput, setDisplayInput] = useState("");
   const [categoryInput, setCategoryInput] = useState<AppCategory>("general");
@@ -42,6 +43,7 @@ export function AppsPage() {
         if (!active) return;
         setProfiles(next);
         setSttOnly(isElevenLabsProvider(settings));
+        setGlobalPolish(settings.aiPolishEnabled);
         setError("");
       })
       .catch((err: unknown) => {
@@ -120,6 +122,12 @@ export function AppsPage() {
       {sttOnly && (
         <div role="status" className="alert alert-warning alert-soft mb-4 text-sm">
           ผู้ให้บริการปัจจุบันถอดเสียงอย่างเดียว โปรไฟล์ AI Polish จะยังไม่มีผลจนกว่าจะเปลี่ยนผู้ให้บริการ
+        </div>
+      )}
+
+      {!sttOnly && !globalPolish && (
+        <div role="status" className="alert alert-warning alert-soft mb-4 text-sm">
+          เปิด AI Polish ใน Settings ก่อน
         </div>
       )}
 
@@ -250,7 +258,7 @@ export function AppsPage() {
               <select
                 aria-label={`โทนภาษาของ ${profile.displayName}`}
                 value={profile.tone}
-                disabled={!profile.polishEnabled}
+                disabled={!globalPolish || !profile.polishEnabled}
                 onChange={(event) =>
                   void updateProfile({ ...profile, tone: event.target.value as PolishTone })
                 }
@@ -269,6 +277,8 @@ export function AppsPage() {
                   className="toggle toggle-primary toggle-xs"
                   aria-label={`เปิด AI Polish สำหรับ ${profile.displayName}`}
                   checked={profile.polishEnabled}
+                  disabled={!globalPolish}
+                  aria-disabled={!globalPolish}
                   onChange={(event) =>
                     void updateProfile({ ...profile, polishEnabled: event.target.checked })
                   }

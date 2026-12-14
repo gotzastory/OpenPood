@@ -203,6 +203,22 @@ describe('profileForProcess & resolveAppContext', () => {
       tone: 'default',
     });
   });
+
+  it('enforces global aiPolishEnabled as master switch and uses exact process match only', () => {
+    expect(resolveAppContext(profiles, 'outlook.exe', false)).toEqual({
+      category: 'email',
+      polishEnabled: false,
+      tone: 'formal',
+    });
+    expect(resolveAppContext(profiles, 'outlook.exe', true)).toEqual({
+      category: 'email',
+      polishEnabled: true,
+      tone: 'formal',
+    });
+    expect(profileForProcess([{ processName: 'line', displayName: 'LINE', category: 'chat', polishEnabled: true, tone: 'casual' }], 'LINE.exe')?.processName).toBe('line');
+    expect(profileForProcess([{ processName: 'line', displayName: 'LINE', category: 'chat', polishEnabled: true, tone: 'casual' }], 'lineapp')).toBeUndefined();
+    expect(profileForProcess([{ processName: 'code', displayName: 'VS Code', category: 'code', polishEnabled: true, tone: 'concise' }], 'vscode-helper')).toBeUndefined();
+  });
 });
 
 describe('polishSystemPrompt', () => {
