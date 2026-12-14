@@ -35,6 +35,8 @@ const api = {
   checkForUpdates: (): Promise<UpdateStatus> => ipcRenderer.invoke('updates:check'),
   downloadUpdate: (): Promise<UpdateStatus> => ipcRenderer.invoke('updates:download'),
   installUpdate: (): Promise<UpdateStatus> => ipcRenderer.invoke('updates:install'),
+  getWhatsNew: (): Promise<{ version: string } | null> => ipcRenderer.invoke('whats-new:get'),
+  ackWhatsNew: (version: string): Promise<void> => ipcRenderer.invoke('whats-new:ack', version),
   onUpdateStatus: (callback: (status: UpdateStatus) => void) => {
     const listener = (_event: unknown, status: UpdateStatus) => callback(status);
     ipcRenderer.on('updates:status', listener);

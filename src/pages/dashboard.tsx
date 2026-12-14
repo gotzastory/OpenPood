@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useState } from "react";
 import { AboutDialog } from "../components/AboutDialog";
+import { WhatsNewDialog } from "../components/WhatsNewDialog";
+import { resolvePendingWhatsNew, type ReleaseNotes } from "../lib/releaseNotes";
 import { DashboardNavItem } from "../components/DashboardNavItem";
 import { TitleBar } from "../components/TitleBar";
 import { UpdateNavItem } from "../components/UpdateNavItem";
@@ -121,7 +123,18 @@ export function DashboardPage() {
   };
 
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [whatsNew, setWhatsNew] = useState<{ version: string; notes: ReleaseNotes } | null>(null);
   const [dictionaryPrefill, setDictionaryPrefill] = useState<DictionaryPrefill | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void resolvePendingWhatsNew(window.typeless).then((pending) => {
+      if (active && pending) setWhatsNew(pending);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const openDictionaryQuickFix = (text: string) => {
     setDictionaryPrefill({ text, mode: "fix" });
@@ -213,6 +226,16 @@ export function DashboardPage() {
         </main>
       </div>
       {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
+      {whatsNew && (
+        <WhatsNewDialog
+          version={whatsNew.version}
+          notes={whatsNew.notes}
+          onShown={() => {
+            void window.typeless.ackWhatsNew(whatsNew.version).catch(() => undefined);
+          }}
+          onClose={() => setWhatsNew(null)}
+        />
+      )}
     </div>
   );
 }

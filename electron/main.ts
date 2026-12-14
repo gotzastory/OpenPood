@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import electronUpdater from 'electron-updater';
 import { UpdateController, UPDATE_SCHEDULE } from './updater';
+import { createWhatsNewState } from './whatsNew';
 import { getRendererSettings, getSettings, setSettings, type AppSettings } from './config';
 import { normalizeThaiSpacing, transcribeAudio, TranscriptionError } from './transcribe';
 import { applyThaiMaiYamok, stripQuestionMarks } from './textCleanup';
@@ -435,6 +436,7 @@ app.whenReady().then(() => {
   createTray();
   registerHotkeys(getSettings());
   applyLaunchAtStartup(getSettings().launchAtStartup);
+  const whatsNew = createWhatsNewState(app.getVersion(), getSettings().onboardingCompleted);
   let notifiedVersion: string | undefined;
   updater = new UpdateController(
     electronUpdater.autoUpdater,
@@ -450,7 +452,11 @@ app.whenReady().then(() => {
         notification.show();
       }
     },
-    () => globalShortcut.unregisterAll(),
+    () => {
+      const targetVersion = updater.getStatus().version;
+      if (targetVersion) whatsNew.markOpenAfterUpdate(targetVersion);
+      globalShortcut.unregisterAll();
+    },
     () => {
       quitting = false;
       registerHotkeys(getSettings());
@@ -465,6 +471,14 @@ app.whenReady().then(() => {
   ipcMain.handle('updates:check', (event) => { requireRenderer(event, 'main'); return updater.check(); });
   ipcMain.handle('updates:download', (event) => { requireRenderer(event, 'main'); return updater.download(); });
   ipcMain.handle('updates:install', (event) => { requireRenderer(event, 'main'); return updater.install(); });
+  ipcMain.handle('whats-new:get', (event) => { requireRenderer(event, 'main'); return whatsNew.get(); });
+  ipcMain.handle('whats-new:ack', (event, version: unknown) => {
+    requireRenderer(event, 'main');
+    if (typeof version !== 'string' || version.trim().length === 0 || version.trim().length > 32) {
+      throw new Error('เลขเวอร์ชันไม่ถูกต้อง');
+    }
+    whatsNew.ack(version.trim());
+  });
 
   // Registered once here, not inside createWidget() — `activate` re-creates
   // the widget and would otherwise stack duplicate listeners.
@@ -476,6 +490,8 @@ app.whenReady().then(() => {
 
   if (!getSettings().onboardingCompleted) {
     createMainWindow('/onboarding');
+  } else if (whatsNew.takeOpenAfterUpdate()) {
+    createMainWindow('/');
   }
 
   // The plaintext API key never leaves the main process; the renderer only

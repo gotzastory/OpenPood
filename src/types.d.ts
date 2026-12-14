@@ -140,6 +140,8 @@ interface TypelessApi {
   checkForUpdates(): Promise<UpdateStatus>;
   downloadUpdate(): Promise<UpdateStatus>;
   installUpdate(): Promise<UpdateStatus>;
+  getWhatsNew(): Promise<{ version: string } | null>;
+  ackWhatsNew(version: string): Promise<void>;
   onUpdateStatus(callback: (status: UpdateStatus) => void): () => void;
   getSettings(): Promise<AppSettings>;
   setSettings(partial: Partial<AppSettings>): Promise<AppSettings>;

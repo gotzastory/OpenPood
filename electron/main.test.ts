@@ -120,6 +120,14 @@ vi.mock('./history', () => ({ addHistoryEntry: mocks.addHistory, listHistory: ()
 vi.mock('./appProfiles', () => ({ listAppProfiles: () => [], setAppProfiles: vi.fn(), upsertAppProfile: vi.fn(), deleteAppProfile: vi.fn() }));
 vi.mock('./dictionary', () => ({ dictionaryPrompt: () => '', applyCorrections: (text: string) => text,
   listDictionaryWords: () => [], setDictionaryWords: vi.fn(), listCorrections: () => [], setCorrections: vi.fn() }));
+vi.mock('./whatsNew', () => ({
+  createWhatsNewState: () => ({
+    get: () => null,
+    ack: vi.fn(),
+    markOpenAfterUpdate: vi.fn(),
+    takeOpenAfterUpdate: () => false,
+  }),
+}));
 
 const payload = (overrides: Record<string, unknown> = {}) => ({
   requestId: 'req-1',
@@ -395,5 +403,18 @@ describe('main dictation integration', () => {
       expect(main.webContents[action]).toHaveBeenCalledOnce();
     }
     expect(() => mocks.handlers.get('window:edit')!({ sender: main.webContents }, 'invalid')).not.toThrow();
+  });
+
+  it('guards whats-new:* IPC against widget renderer (AC-W2-3)', async () => {
+    mocks.appEvents.get('second-instance')?.();
+    await Promise.resolve();
+    const widget = mocks.windows[0];
+    const main = mocks.windows[1];
+
+    expect(() => mocks.handlers.get('whats-new:get')!({ sender: widget.webContents })).toThrow('unauthorized renderer');
+    expect(() => mocks.handlers.get('whats-new:ack')!({ sender: widget.webContents }, '1.1.3')).toThrow('unauthorized renderer');
+    expect(() => mocks.handlers.get('whats-new:get')!({ sender: main.webContents })).not.toThrow();
+    expect(() => mocks.handlers.get('whats-new:ack')!({ sender: main.webContents }, '')).toThrow('เลขเวอร์ชันไม่ถูกต้อง');
+    expect(() => mocks.handlers.get('whats-new:ack')!({ sender: main.webContents }, '1.1.3')).not.toThrow();
   });
 });
