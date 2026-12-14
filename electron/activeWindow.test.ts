@@ -209,7 +209,7 @@ describe('polishSystemPrompt', () => {
   it('reflects AppCategory and PolishTone in the system prompt', () => {
     const emailFormal = polishSystemPrompt({ category: 'email', tone: 'formal' });
     expect(emailFormal).toContain('อีเมล');
-    expect(emailFormal).toContain('เป็นทางการ');
+    expect(emailFormal).toContain('โทนภาษา: ทางการ');
 
     const codeConcise = polishSystemPrompt({ category: 'code', tone: 'concise' });
     expect(codeConcise).toContain('โค้ด');
@@ -218,5 +218,30 @@ describe('polishSystemPrompt', () => {
     const docsCasual = polishSystemPrompt({ category: 'docs', tone: 'casual' });
     expect(docsCasual).toContain('เอกสาร');
     expect(docsCasual).toContain('เป็นกันเอง');
+  });
+
+  it('enforces tone priority over app context and preserve rules over tone', () => {
+    for (const tone of ['formal', 'concise', 'casual'] as const) {
+      const prompt = polishSystemPrompt({
+        category: 'chat',
+        tone,
+        polishCustomRules: 'ห้ามแก้คำว่า นิดนึง',
+      });
+      expect(prompt).not.toContain('แก้ไวยากรณ์เล็กน้อย');
+      expect(prompt).toContain('มีลำดับความสำคัญเหนือบริบทของแอป');
+      const chatLine = prompt.split('\n').find((line) => line.startsWith('บริบท')) ?? '';
+      expect(chatLine).not.toContain('สุภาพ');
+      expect(chatLine).not.toContain('ธรรมชาติ');
+      expect(prompt.indexOf('โทนภาษา:')).toBeGreaterThan(prompt.indexOf('ตัดคำอุทาน'));
+      expect(prompt.indexOf('<user_preserve_rules>')).toBeGreaterThan(prompt.indexOf('โทนภาษา:'));
+      expect(prompt).toContain('มีลำดับความสำคัญเหนือโทนภาษา');
+    }
+
+    const defaultPrompt = polishSystemPrompt({ category: 'email', tone: 'default' });
+    expect(defaultPrompt).toContain('แก้ไวยากรณ์เล็กน้อย');
+    expect(defaultPrompt).toContain('คงระดับภาษา');
+    expect(defaultPrompt).not.toContain('มีลำดับความสำคัญเหนือบริบทของแอป');
+    const emailLine = defaultPrompt.split('\n').find((line) => line.startsWith('บริบท')) ?? '';
+    expect(emailLine).not.toContain('สุภาพ');
   });
 });
